@@ -2,6 +2,27 @@ import SwiftUI
 
 struct SessionDashboardView: View {
     @State private var manager = LaunchMonitorManager()
+    @EnvironmentObject private var link: LaunchMonitorLink
+
+    private var monitorShots: [ShotData] {
+        link.shots.compactMap(\.flightShotData)
+    }
+
+    private var sessionShots: [ShotData] {
+        link.shots.isEmpty ? manager.shotHistory : monitorShots
+    }
+
+    private var latestShot: ShotData? {
+        link.shots.isEmpty ? manager.latestShot : link.shots.first?.flightShotData
+    }
+
+    private func mph(_ value: Double) -> String {
+        value > 0 ? String(format: "%.1f mph", value) : "--"
+    }
+
+    private func rpm(_ shot: ShotData) -> String {
+        shot.spinLabel.map { "\($0) rpm" } ?? "--"
+    }
 
     var body: some View {
         ZStack {
@@ -37,7 +58,7 @@ struct SessionDashboardView: View {
                             .foregroundColor(.secondary)
                             .padding(.horizontal)
 
-                        AlignmentOverlayView(cameraImage: manager.liveCameraImage)
+                        AlignmentOverlayView(cameraImage: link.cameraImage ?? manager.liveCameraImage)
                     }
 
                     VStack(spacing: 12) {
@@ -46,18 +67,18 @@ struct SessionDashboardView: View {
                             .fontWeight(.bold)
                             .foregroundColor(.secondary)
 
-                        Text(manager.latestShot != nil ? "\(Int(manager.latestShot!.carryYards))" : "---")
+                        Text(latestShot.map { "\(Int($0.carryYards.rounded()))" } ?? "---")
                             .font(.system(size: 72, weight: .heavy, design: .rounded))
                             .foregroundColor(.primary)
 
                         HStack(spacing: 40) {
                             MetricPill(
                                 title: "Ball Speed",
-                                value: manager.latestShot != nil ? "\(manager.latestShot!.ballSpeedMph) mph" : "--"
+                                value: latestShot.map { mph($0.ballSpeedMph) } ?? "--"
                             )
                             MetricPill(
                                 title: "Launch Angle",
-                                value: manager.latestShot != nil ? "\(manager.latestShot!.launchAngleDeg)°" : "--"
+                                value: latestShot.map { String(format: "%.1f°", $0.launchAngleDeg) } ?? "--"
                             )
                         }
                     }
@@ -75,18 +96,18 @@ struct SessionDashboardView: View {
                             .foregroundColor(.secondary)
                             .padding(.horizontal)
 
-                        GolfTrajectoryView(shot: manager.latestShot)
+                        GolfTrajectoryView(shot: latestShot)
                             .padding(.horizontal)
                     }
 
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 15) {
                         SecondaryCard(
                             title: "Club Speed",
-                            value: manager.latestShot != nil ? "\(manager.latestShot!.clubSpeedMph) mph" : "--"
+                            value: latestShot.map { mph($0.clubSpeedMph) } ?? "--"
                         )
                         SecondaryCard(
                             title: "Spin Rate",
-                            value: manager.latestShot != nil ? "\(manager.latestShot!.spinRateRpm) rpm" : "--"
+                            value: latestShot.map(rpm) ?? "--"
                         )
                     }
                     .padding(.horizontal)
@@ -95,23 +116,23 @@ struct SessionDashboardView: View {
                         Text("Session History")
                             .font(.headline)
                         Spacer()
-                        Text("\(manager.shotHistory.count) Shots")
+                        Text("\(sessionShots.count) Shots")
                             .font(.subheadline)
                             .foregroundColor(.secondary)
                     }
                     .padding(.horizontal)
 
-                    ForEach(manager.shotHistory) { shot in
+                    ForEach(sessionShots) { shot in
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("Carry: \(Int(shot.carryYards)) yds")
+                                Text("Carry: \(Int(shot.carryYards.rounded())) yds")
                                     .fontWeight(.semibold)
-                                Text("Speed: \(shot.ballSpeedMph) mph  |  Launch: \(shot.launchAngleDeg)°")
+                                Text("Speed: \(mph(shot.ballSpeedMph))  |  Launch: \(String(format: "%.1f°", shot.launchAngleDeg))")
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                             }
                             Spacer()
-                            Text("\(shot.spinRateRpm) rpm")
+                            Text(rpm(shot))
                                 .font(.subheadline)
                                 .fontWeight(.medium)
                                 .foregroundColor(.secondary)
@@ -129,6 +150,7 @@ struct SessionDashboardView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             manager.connect()
+            link.start()
         }
         .onDisappear {
             manager.disconnect()

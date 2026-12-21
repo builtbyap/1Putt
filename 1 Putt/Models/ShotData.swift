@@ -15,6 +15,9 @@ struct ShotData: Codable, Identifiable {
     let attackAngleDeg: Double?
     let clubPathDeg: Double?
     let faceToPathDeg: Double?
+    let apexYards: Double?
+    /// Landing distance from the target line, positive right.
+    let offlineYards: Double?
 
     enum CodingKeys: String, CodingKey {
         case ballSpeedMph
@@ -29,6 +32,8 @@ struct ShotData: Codable, Identifiable {
         case attackAngleDeg
         case clubPathDeg
         case faceToPathDeg
+        case apexYards
+        case offlineYards
     }
 
     init(
@@ -43,7 +48,9 @@ struct ShotData: Codable, Identifiable {
         curveYards: Double? = nil,
         attackAngleDeg: Double? = nil,
         clubPathDeg: Double? = nil,
-        faceToPathDeg: Double? = nil
+        faceToPathDeg: Double? = nil,
+        apexYards: Double? = nil,
+        offlineYards: Double? = nil
     ) {
         self.ballSpeedMph = ballSpeedMph
         self.clubSpeedMph = clubSpeedMph
@@ -57,6 +64,8 @@ struct ShotData: Codable, Identifiable {
         self.attackAngleDeg = attackAngleDeg
         self.clubPathDeg = clubPathDeg
         self.faceToPathDeg = faceToPathDeg
+        self.apexYards = apexYards
+        self.offlineYards = offlineYards
     }
 
     init(from decoder: Decoder) throws {
@@ -73,6 +82,13 @@ struct ShotData: Codable, Identifiable {
         attackAngleDeg = try container.decodeIfPresent(Double.self, forKey: .attackAngleDeg)
         clubPathDeg = try container.decodeIfPresent(Double.self, forKey: .clubPathDeg)
         faceToPathDeg = try container.decodeIfPresent(Double.self, forKey: .faceToPathDeg)
+        apexYards = try container.decodeIfPresent(Double.self, forKey: .apexYards)
+        offlineYards = try container.decodeIfPresent(Double.self, forKey: .offlineYards)
+    }
+
+    var spinLabel: String? {
+        guard spinRateRpm > 0 else { return nil }
+        return "\(spinRateRpm)"
     }
 
     var smashFactor: Double {

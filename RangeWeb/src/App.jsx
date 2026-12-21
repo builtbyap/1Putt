@@ -21,6 +21,8 @@ export default function App() {
       onSelectShot={setPickedId}
       replayKey={replayKey}
       onReplay={() => setReplayKey((k) => k + 1)}
+      elevationFt={session.elevationFt}
+      tracerColor={session.tracerColor}
     />
   );
 }

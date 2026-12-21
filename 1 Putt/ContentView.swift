@@ -33,6 +33,13 @@ struct ContentView: View {
                 }
                 .tag(1)
 
+            ShotsView()
+                .tabItem {
+                    Image(systemName: "dot.radiowaves.left.and.right")
+                    Text("SHOTS")
+                }
+                .tag(3)
+
             ProfileTabView()
                 .tabItem {
                     Image(systemName: "person.crop.circle")
@@ -47,4 +54,5 @@ struct ContentView: View {
 
 #Preview {
     ContentView()
+        .environmentObject(LaunchMonitorLink())
 }

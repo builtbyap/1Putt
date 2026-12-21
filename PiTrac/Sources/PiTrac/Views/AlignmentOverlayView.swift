@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AlignmentOverlayView: View {
     var cameraImage: LiveCameraImage?
+    var cameraHeight: CGFloat = 380
 
     var body: some View {
         ZStack {
@@ -9,7 +10,7 @@ struct AlignmentOverlayView: View {
                 platformImage(image)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
-                    .frame(height: 380)
+                    .frame(height: cameraHeight)
                     .clipped()
                     .cornerRadius(20)
             } else {
@@ -23,7 +24,7 @@ struct AlignmentOverlayView: View {
                             .foregroundColor(.white.opacity(0.7))
                     }
                 }
-                .frame(height: 380)
+                .frame(height: cameraHeight)
                 .cornerRadius(20)
             }
 

@@ -2,6 +2,9 @@ import SwiftUI
 
 struct AlignmentOverlayView: View {
     var cameraImage: UIImage?
+    var cameraHeight: CGFloat = 380
+
+    private var targetSize: CGFloat { min(180, cameraHeight * 0.62) }
 
     var body: some View {
         ZStack {
@@ -9,9 +12,9 @@ struct AlignmentOverlayView: View {
                 Image(uiImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
-                    .frame(height: 380)
+                    .frame(height: cameraHeight)
                     .clipped()
-                    .cornerRadius(20)
+                    .cornerRadius(16)
             } else {
                 ZStack {
                     Color.black
@@ -23,14 +26,14 @@ struct AlignmentOverlayView: View {
                             .foregroundColor(.white.opacity(0.7))
                     }
                 }
-                .frame(height: 380)
-                .cornerRadius(20)
+                .frame(height: cameraHeight)
+                .cornerRadius(16)
             }
 
             RoundedRectangle(cornerRadius: 16)
                 .stroke(style: StrokeStyle(lineWidth: 3, dash: [8, 6]))
                 .foregroundColor(.yellow)
-                .frame(width: 180, height: 180)
+                .frame(width: targetSize, height: targetSize)
                 .overlay(
                     VStack {
                         Rectangle()
@@ -64,7 +67,7 @@ struct AlignmentOverlayView: View {
                     .background(Color.black.opacity(0.75))
                     .foregroundColor(.yellow)
                     .cornerRadius(8)
-                    .padding(.bottom, 16)
+                    .padding(.bottom, min(12, cameraHeight * 0.06))
             }
         }
         .padding(.horizontal)

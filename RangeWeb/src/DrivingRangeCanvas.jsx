@@ -1,11 +1,11 @@
-import React, { Component, Suspense, useEffect, useMemo, useRef } from 'react';
+import React, { Component, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, Environment, Sky, PerspectiveCamera, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import pineUrl from './assets/pine.glb?url';
 import RangeGround, { groundHeight } from './RangeGround';
 import TeeGrass from './TeeGrass';
-import { hasRecordedFlight, sendBack } from './pitraxBridge';
+import { DEFAULT_TRACER_COLOR, hasRecordedFlight, sendBack, sendElevation, setTracerColor } from './pitraxBridge';
 
 // -------------------------------------------------------------
 // 1. PHOTOREALISTIC TRACER RIBBON (TrackMan Style)
@@ -14,8 +14,7 @@ const TRACER_SEGMENTS = 100;
 const TRACER_RADIAL = 8;
 const FLIGHT_SECONDS = 2.5;
 
-function TrackmanTracer({ carryYds = 250, apexYds = 35, offlineYds = 0 }) {
-  const ballRef = useRef();
+function TrackmanTracer({ carryYds = 250, apexYds = 35, offlineYds = 0, color = DEFAULT_TRACER_COLOR }) {
   const progress = useRef(0);
   // A yard or less of curve reads as straight, so it gets no ground shadow.
   const showGroundShadow = Math.abs(offlineYds) > 1;
@@ -99,7 +98,6 @@ function TrackmanTracer({ carryYds = 250, apexYds = 35, offlineYds = 0 }) {
     tubeGeo.setDrawRange(0, drawn * TRACER_RADIAL * 6);
     curtainGeo.setDrawRange(0, drawn * 6);
     shadowGeo?.setDrawRange(0, drawn * 6);
-    if (ballRef.current) ballRef.current.position.copy(points[drawn]);
   });
 
   const landing = points[points.length - 1];
@@ -107,23 +105,19 @@ function TrackmanTracer({ carryYds = 250, apexYds = 35, offlineYds = 0 }) {
   return (
     <group>
       <mesh geometry={tubeGeo}>
-        <meshBasicMaterial color="#00f0ff" transparent opacity={0.9} side={THREE.DoubleSide} toneMapped={false} />
+        <meshBasicMaterial color={color} transparent opacity={0.9} side={THREE.DoubleSide} toneMapped={false} />
       </mesh>
       <mesh geometry={curtainGeo}>
-        <meshBasicMaterial color="#00f0ff" transparent opacity={0.16} side={THREE.DoubleSide} depthWrite={false} toneMapped={false} />
+        <meshBasicMaterial color={color} transparent opacity={0.16} side={THREE.DoubleSide} depthWrite={false} toneMapped={false} />
       </mesh>
       {showGroundShadow && shadowGeo && (
         <mesh geometry={shadowGeo}>
           <meshBasicMaterial color="#06140c" transparent opacity={0.55} side={THREE.DoubleSide} depthWrite={false} toneMapped={false} />
         </mesh>
       )}
-      <mesh ref={ballRef} position={points[0]}>
-        <sphereGeometry args={[0.6, 16, 16]} />
-        <meshBasicMaterial color="#ffffff" toneMapped={false} />
-      </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[landing.x, 0.1, landing.z]}>
         <ringGeometry args={[1.0, 1.8, 32]} />
-        <meshBasicMaterial color="#00f0ff" transparent opacity={0.8} side={THREE.DoubleSide} toneMapped={false} />
+        <meshBasicMaterial color={color} transparent opacity={0.8} side={THREE.DoubleSide} toneMapped={false} />
       </mesh>
     </group>
   );
@@ -243,7 +237,136 @@ const METRICS = [
   { key: 'faceToPath', label: 'FACE/PATH', unit: 'deg' },
 ];
 
-function TopBar({ shots, shot, onSelectShot, onReplay }) {
+const ELEVATION_PRESETS = [
+  { label: 'Sea level', feet: 0 },
+  { label: '1,000 ft', feet: 1000 },
+  { label: '2,500 ft', feet: 2500 },
+  { label: 'Denver 5,280 ft', feet: 5280 },
+  { label: '7,500 ft', feet: 7500 },
+];
+const MAX_ELEVATION_FT = 10000;
+
+const TRACER_COLORS = [
+  { label: 'Cyan', color: DEFAULT_TRACER_COLOR },
+  { label: 'Red', color: '#ff3b30' },
+  { label: 'Orange', color: '#ff9500' },
+  { label: 'Yellow', color: '#ffd60a' },
+  { label: 'Green', color: '#34c759' },
+  { label: 'Blue', color: '#0a84ff' },
+  { label: 'Purple', color: '#bf5af2' },
+  { label: 'Pink', color: '#ff2d92' },
+  { label: 'White', color: '#ffffff' },
+];
+
+// Standard atmosphere, same formula as BallFlightModel.swift.
+function airThinnerPercent(feet) {
+  const ratio = Math.pow(1 - 2.25577e-5 * feet * 0.3048, 4.2559);
+  return Math.round((1 - ratio) * 100);
+}
+
+function SettingsPanel({ elevationFt, tracerColor, onClose }) {
+  const [feet, setFeet] = useState(elevationFt);
+  const sendTimer = useRef(null);
+  const pending = useRef(null);
+
+  const flush = () => {
+    clearTimeout(sendTimer.current);
+    if (pending.current !== null) sendElevation(pending.current);
+    pending.current = null;
+  };
+
+  useEffect(() => flush, []);
+
+  const choose = (value, immediate = false) => {
+    setFeet(value);
+    pending.current = value;
+    clearTimeout(sendTimer.current);
+    if (immediate) flush();
+    else sendTimer.current = setTimeout(flush, 200);
+  };
+
+  const thinner = airThinnerPercent(feet);
+
+  return (
+    <>
+      <div className="absolute inset-0 z-30" onClick={onClose} />
+      <div className="absolute top-12 right-[max(env(safe-area-inset-right),0.75rem)] z-40 w-72 rounded-xl bg-black/85 backdrop-blur-md border border-white/15 p-3 text-white text-xs shadow-xl">
+        <div className="flex items-center justify-between mb-2">
+          <span className="font-bold tracking-widest text-gray-300">RANGE SETTINGS</span>
+          <button onClick={onClose} className="px-2 py-0.5 rounded bg-white/10 text-cyan-300 font-semibold active:opacity-60">
+            Done
+          </button>
+        </div>
+
+        <div className="flex items-baseline justify-between">
+          <span className="text-gray-400 font-bold tracking-wider">ELEVATION</span>
+          <span className="text-lg font-extrabold font-mono">{feet.toLocaleString()} ft</span>
+        </div>
+        <input
+          type="range"
+          min={0}
+          max={MAX_ELEVATION_FT}
+          step={10}
+          value={feet}
+          onChange={(e) => choose(Number(e.target.value))}
+          className="w-full my-2 accent-cyan-400"
+        />
+        <div className="flex flex-wrap gap-1.5">
+          {ELEVATION_PRESETS.map((p) => (
+            <button
+              key={p.feet}
+              onClick={() => choose(p.feet, true)}
+              className={`px-2 py-1 rounded border ${feet === p.feet ? 'bg-cyan-400/20 border-cyan-400/80 text-cyan-200' : 'bg-white/5 border-white/10 text-gray-300'}`}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-[10px] leading-snug text-gray-400">
+          {thinner > 0 ? `Air is about ${thinner}% thinner than at sea level, so shots carry farther.` : 'Standard sea-level air.'}{' '}
+          Carry for every shot is recalculated.
+        </p>
+
+        <div className="mt-3 pt-3 border-t border-white/10">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-gray-400 font-bold tracking-wider">TRACER COLOR</span>
+            <span className="h-1.5 w-10 rounded-full" style={{ backgroundColor: tracerColor }} />
+          </div>
+          <div className="flex items-center gap-1.5">
+            {TRACER_COLORS.map((c) => {
+              const selected = tracerColor.toLowerCase() === c.color;
+              return (
+                <button
+                  key={c.color}
+                  onClick={() => setTracerColor(c.color)}
+                  aria-label={c.label}
+                  title={c.label}
+                  className={`h-5 w-5 shrink-0 rounded-full border-2 ${selected ? 'border-white scale-125' : 'border-white/20'} active:opacity-60`}
+                  style={{ backgroundColor: c.color }}
+                />
+              );
+            })}
+            <label
+              title="Custom color"
+              className="relative h-5 w-5 shrink-0 rounded-full border-2 border-white/20 overflow-hidden cursor-pointer"
+              style={{ background: 'conic-gradient(red, yellow, lime, cyan, blue, magenta, red)' }}
+            >
+              <input
+                type="color"
+                value={tracerColor}
+                onChange={(e) => setTracerColor(e.target.value)}
+                aria-label="Custom color"
+                className="absolute inset-0 opacity-0 cursor-pointer"
+              />
+            </label>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function TopBar({ shots, shot, onSelectShot, onReplay, onOpenSettings }) {
   return (
     <div className="absolute top-0 left-0 right-0 z-20 flex items-center gap-3 bg-black/70 backdrop-blur-md border-b border-white/10 h-11 pr-[max(env(safe-area-inset-right),0.75rem)] pl-[max(env(safe-area-inset-left),0.75rem)] text-xs">
       <button onClick={sendBack} className="flex items-center gap-1.5 font-bold tracking-wider text-white active:opacity-60 shrink-0">
@@ -273,10 +396,17 @@ function TopBar({ shots, shot, onSelectShot, onReplay }) {
           ▶ Replay
         </button>
       )}
-      <span className="shrink-0 flex items-center gap-1 text-orange-500 font-bold tracking-widest">
-        <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current"><path d="M12 2L2 22h20L12 2zm0 4.5l6.5 13h-13L12 6.5z" /></svg>
-        TRACKMAN
-      </span>
+      <button
+        onClick={onOpenSettings}
+        aria-label="Settings"
+        className="shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded bg-white/10 border border-white/10 text-gray-200 font-semibold active:opacity-60"
+      >
+        <svg viewBox="0 0 24 24" className="w-4 h-4 fill-none stroke-current" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+        Settings
+      </button>
     </div>
   );
 }
@@ -302,8 +432,9 @@ function StatsBanner({ shot }) {
 // -------------------------------------------------------------
 // 4. MAIN 3D CANVAS WITH ENVIRONMENT LIGHTING & REALISM
 // -------------------------------------------------------------
-export default function DrivingRangeCanvas({ shots = [], shot = null, onSelectShot, replayKey = 0, onReplay }) {
+export default function DrivingRangeCanvas({ shots = [], shot = null, onSelectShot, replayKey = 0, onReplay, elevationFt = 0, tracerColor = DEFAULT_TRACER_COLOR }) {
   const showFlight = hasRecordedFlight(shot);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   return (
     <div className="w-full h-screen bg-black relative">
@@ -321,9 +452,11 @@ export default function DrivingRangeCanvas({ shots = [], shot = null, onSelectSh
           gl.shadowMap.needsUpdate = true;
         }}
       >
-        <PerspectiveCamera makeDefault position={[0, 2.2, 6]} fov={50} far={3000} />
+        {/* Wide enough that the tee start (above the stats bar) and a ~40 yd apex (below the top bar)
+            both stay on screen in landscape; aimed about 5° up. */}
+        <PerspectiveCamera makeDefault position={[0, 2.5, 12]} fov={62} far={3000} />
         <OrbitControls
-          target={[0, 1.5, -30]}
+          target={[0, 6.2, -30]}
           enableRotate={false}
           enablePan={false}
           enableZoom={false}
@@ -369,11 +502,15 @@ export default function DrivingRangeCanvas({ shots = [], shot = null, onSelectSh
             carryYds={parseFloat(shot.carry)}
             apexYds={Number(shot.apexYds) || 25}
             offlineYds={(Number(shot.offlineFt) || 0) / 3}
+            color={tracerColor}
           />
         )}
       </Canvas>
 
-      <TopBar shots={shots} shot={shot} onSelectShot={onSelectShot} onReplay={onReplay} />
+      <TopBar shots={shots} shot={shot} onSelectShot={onSelectShot} onReplay={onReplay} onOpenSettings={() => setSettingsOpen(true)} />
+      {settingsOpen && (
+        <SettingsPanel elevationFt={elevationFt} tracerColor={tracerColor} onClose={() => setSettingsOpen(false)} />
+      )}
 
       {!showFlight && (
         <div className="absolute top-16 left-1/2 -translate-x-1/2 z-10 px-3 py-1.5 rounded-full bg-black/60 border border-white/10 text-xs text-gray-300 tracking-wide">

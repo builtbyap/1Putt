@@ -21,11 +21,10 @@ enum InterfaceOrientationLock {
         let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first
         guard let scene else { return }
 
-        scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
-
-        DispatchQueue.main.async {
-            UIViewController.attemptRotationToDeviceOrientation()
+        for window in scene.windows {
+            window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
         }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
     }
 }
 #endif
