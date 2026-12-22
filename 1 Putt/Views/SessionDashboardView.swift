@@ -24,6 +24,14 @@ struct SessionDashboardView: View {
         shot.spinLabel.map { "\($0) rpm" } ?? "--"
     }
 
+    private func carry(_ shot: ShotData) -> String {
+        shot.carryWasProvided ? "\(Int(shot.carryYards.rounded()))" : "---"
+    }
+
+    private func launch(_ shot: ShotData) -> String {
+        shot.launchWasProvided ? String(format: "%.1f°", shot.launchAngleDeg) : "--"
+    }
+
     var body: some View {
         ZStack {
             Color(.systemGroupedBackground)
@@ -67,7 +75,7 @@ struct SessionDashboardView: View {
                             .fontWeight(.bold)
                             .foregroundColor(.secondary)
 
-                        Text(latestShot.map { "\(Int($0.carryYards.rounded()))" } ?? "---")
+                        Text(latestShot.map(carry) ?? "---")
                             .font(.system(size: 72, weight: .heavy, design: .rounded))
                             .foregroundColor(.primary)
 
@@ -78,7 +86,7 @@ struct SessionDashboardView: View {
                             )
                             MetricPill(
                                 title: "Launch Angle",
-                                value: latestShot.map { String(format: "%.1f°", $0.launchAngleDeg) } ?? "--"
+                                value: latestShot.map(launch) ?? "--"
                             )
                         }
                     }
@@ -125,9 +133,9 @@ struct SessionDashboardView: View {
                     ForEach(sessionShots) { shot in
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("Carry: \(Int(shot.carryYards.rounded())) yds")
+                                Text("Carry: \(shot.carryWasProvided ? "\(Int(shot.carryYards.rounded())) yds" : "---")")
                                     .fontWeight(.semibold)
-                                Text("Speed: \(mph(shot.ballSpeedMph))  |  Launch: \(String(format: "%.1f°", shot.launchAngleDeg))")
+                                Text("Speed: \(mph(shot.ballSpeedMph))  |  Launch: \(launch(shot))")
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                             }

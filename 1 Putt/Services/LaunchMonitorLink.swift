@@ -7,7 +7,7 @@ import UIKit
 /// Listens for shots and alignment camera frames from the launch monitor that advertises
 /// `_golfshot._tcp` over Bonjour. Receive-only: nothing is ever sent back to the monitor.
 final class LaunchMonitorLink: ObservableObject {
-    struct Shot: Decodable, Identifiable {
+    struct Shot: Identifiable {
         let shot: Int
         let time: String
         let ball_mph: Double?
@@ -15,47 +15,99 @@ final class LaunchMonitorLink: ObservableObject {
         let launch_deg: Double?
         /// Positive is right of target, negative is left.
         let direction_deg: Double?
-        /// Optional: when the monitor measures spin, carry uses it instead of a typical spin.
+        let carry_yds: Double?
+        let total_yds: Double?
+        /// Positive is right of target, negative is left.
+        let curve_yds: Double?
+        let apex_yds: Double?
         let spin_rpm: Double?
-        /// Optional: positive curves the ball right.
+        /// Positive curves the ball right.
         let spin_axis_deg: Double?
+        let attack_deg: Double?
+        let club_path_deg: Double?
+        let face_to_path_deg: Double?
+        let smash: Double?
 
-        /// Simulated once on arrival; nil when ball speed or launch angle wasn't measured.
+        /// The same numbers, copied into `ShotData` for the range and dashboard. Nothing is calculated.
         fileprivate(set) var flightShotData: ShotData?
 
         var id: String { "\(time)-\(shot)" }
 
-        private enum CodingKeys: String, CodingKey {
-            case shot, time, ball_mph, club_mph, launch_deg, direction_deg, spin_rpm, spin_axis_deg
+        /// Reads a shot from the monitor's JSON. Accepts the documented names and the
+        /// names used by the Jetson shot server (`ball_speed`, `carry`, and so on).
+        /// Numbers may arrive as JSON numbers or numeric strings. `shot` and `time` are optional.
+        init?(json: [String: Any], fallbackShot: Int) {
+            let body = Self.flattened(json)
+            shot = Self.int(body, ["shot", "shot_number", "id"]) ?? fallbackShot
+            time = Self.string(body, ["time", "timestamp"]) ?? ISO8601DateFormatter().string(from: Date())
+            ball_mph = Self.number(body, ["ball_mph", "ball_speed", "ballSpeed", "ballSpeedMph"])
+            club_mph = Self.number(body, ["club_mph", "club_speed", "clubSpeed", "clubSpeedMph"])
+            // The monitor sends launch_deg when it measured launch, and flight_launch_deg
+            // for the launch it used for the flight when launch wasn't measured.
+            launch_deg = Self.number(body, ["launch_deg", "launch_angle", "launchAngle", "launchAngleDeg", "flight_launch_deg"])
+            direction_deg = Self.number(body, ["direction_deg", "launch_direction", "direction", "azimuth", "azimuthDeg"])
+            carry_yds = Self.number(body, ["carry_yd", "carry_yds", "carry", "carry_yards", "carryYards"])
+            total_yds = Self.number(body, ["total_yd", "total_yds", "total", "total_yards", "totalYards"])
+            curve_yds = Self.number(body, ["side_yd", "curve_yds", "curve", "curve_yards", "offline_yds", "offline", "side"])
+            if let yards = Self.number(body, ["apex_yd", "apex_yds", "apex_yards", "apexYards"]) {
+                apex_yds = yards
+            } else if let feet = Self.number(body, ["apex_ft"]) {
+                apex_yds = feet / 3
+            } else {
+                apex_yds = Self.number(body, ["apex"])
+            }
+            spin_rpm = Self.number(body, ["spin_rpm", "spin_rate", "spin", "spinRate", "spinRateRpm"])
+            spin_axis_deg = Self.number(body, ["spin_axis_deg", "spin_axis", "spinAxis", "spinAxisDeg"])
+            attack_deg = Self.number(body, ["attack_deg", "attack", "attack_angle", "attackAngle"])
+            club_path_deg = Self.number(body, ["club_path_deg", "club_path", "path", "clubPath"])
+            face_to_path_deg = Self.number(body, ["face_to_path_deg", "face_to_path", "faceToPath"])
+            smash = Self.number(body, ["smash", "smash_factor", "smashFactor"])
+
+            let hasMetric = [ball_mph, club_mph, launch_deg, carry_yds, total_yds, spin_rpm].contains { $0 != nil }
+            guard hasMetric else { return nil }
         }
-    }
 
-    private struct Envelope: Decodable {
-        let type: String?
-    }
+        private static func flattened(_ json: [String: Any]) -> [String: Any] {
+            var body = json
+            for key in ["metrics", "data", "result"] {
+                if let nested = json[key] as? [String: Any] {
+                    for (nestedKey, value) in nested where body[nestedKey] == nil {
+                        body[nestedKey] = value
+                    }
+                }
+            }
+            if let nested = json["shot"] as? [String: Any] {
+                for (nestedKey, value) in nested where body[nestedKey] == nil {
+                    body[nestedKey] = value
+                }
+            }
+            return body
+        }
 
-    /// `{"type":"camera_frame","image":"<base64 JPEG>"}`
-    private struct CameraFrame: Decodable {
-        let image: String
+        private static func number(_ json: [String: Any], _ keys: [String]) -> Double? {
+            for key in keys {
+                guard let value = json[key], !(value is NSNull) else { continue }
+                if let number = value as? NSNumber { return number.doubleValue }
+                if let text = value as? String, let number = Double(text) { return number }
+            }
+            return nil
+        }
+
+        private static func int(_ json: [String: Any], _ keys: [String]) -> Int? {
+            number(json, keys).map { Int($0.rounded()) }
+        }
+
+        private static func string(_ json: [String: Any], _ keys: [String]) -> String? {
+            for key in keys {
+                if let text = json[key] as? String, !text.isEmpty { return text }
+            }
+            return nil
+        }
     }
 
     @Published var connected = false
     @Published var shots: [Shot] = []
     @Published var cameraImage: UIImage?
-    /// Range altitude used for carry; changing it re-simulates every shot.
-    @Published var elevationFeet: Double = UserDefaults.standard.double(forKey: LaunchMonitorLink.elevationKey) {
-        didSet {
-            guard elevationFeet != oldValue else { return }
-            UserDefaults.standard.set(elevationFeet, forKey: Self.elevationKey)
-            shots = shots.map { shot in
-                var shot = shot
-                shot.flightShotData = shot.simulatedFlight(elevationFeet: elevationFeet)
-                return shot
-            }
-        }
-    }
-
-    private static let elevationKey = "rangeElevationFeet"
 
     private static let serviceType = "_golfshot._tcp"
 
@@ -123,12 +175,15 @@ final class LaunchMonitorLink: ObservableObject {
         connection.receiveMessage { [weak self, weak connection] content, _, _, error in
             MainActor.assumeIsolated {
                 guard let self, let connection, connection === self.connection else { return }
+                // Ask for the next message before doing any work, so a shot isn't held
+                // behind a camera frame that is still being decoded.
+                if error == nil {
+                    self.receive(on: connection)
+                }
                 if let content {
                     self.handle(content)
                 }
-                if error == nil {
-                    self.receive(on: connection)
-                } else {
+                if error != nil {
                     self.handleDisconnect()
                 }
             }
@@ -136,20 +191,46 @@ final class LaunchMonitorLink: ObservableObject {
     }
 
     private func handle(_ data: Data) {
-        let decoder = JSONDecoder()
-        guard let envelope = try? decoder.decode(Envelope.self, from: data) else { return }
-        switch envelope.type {
-        case "shot":
-            guard var shot = try? decoder.decode(Shot.self, from: data) else { return }
-            shot.flightShotData = shot.simulatedFlight(elevationFeet: elevationFeet)
-            shots.insert(shot, at: 0)
-        case "camera_frame":
-            guard let frame = try? decoder.decode(CameraFrame.self, from: data),
-                  let imageData = Data(base64Encoded: frame.image, options: .ignoreUnknownCharacters),
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+        let type = json["type"] as? String
+        if type == "camera_frame" {
+            decodeCameraFrame(json)
+            return
+        }
+        // On connect the monitor sends the shots it already has.
+        if type == "recent", let recent = json["shots"] as? [[String: Any]] {
+            for item in recent {
+                accept(item)
+            }
+            return
+        }
+        // A shot is anything the monitor labels as a shot or a result, or an unlabeled
+        // message that carries shot numbers. Camera frames are handled above.
+        let shotTypes: Set<String> = ["shot", "metrics", "result", "shot_result"]
+        guard type == nil || shotTypes.contains(type ?? "") else { return }
+        accept(json)
+    }
+
+    private func accept(_ json: [String: Any]) {
+        let nextNumber = (shots.map(\.shot).max() ?? 0) + 1
+        guard var shot = Shot(json: json, fallbackShot: nextNumber) else { return }
+        shot.flightShotData = shot.reportedFlight()
+        if let index = shots.firstIndex(where: { $0.shot == shot.shot }) {
+            shots.remove(at: index)
+        }
+        shots.insert(shot, at: 0)
+    }
+
+    private func decodeCameraFrame(_ json: [String: Any]) {
+        guard let base64 = json["image"] as? String else { return }
+        let connection = self.connection
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let imageData = Data(base64Encoded: base64, options: .ignoreUnknownCharacters),
                   let image = UIImage(data: imageData) else { return }
-            cameraImage = image
-        default:
-            break
+            await MainActor.run {
+                guard let self, self.connection === connection else { return }
+                self.cameraImage = image
+            }
         }
     }
 
@@ -174,32 +255,26 @@ final class LaunchMonitorLink: ObservableObject {
 }
 
 extension LaunchMonitorLink.Shot {
-    /// Simulates the flight and packages it as the app's `ShotData`.
-    /// Direction and spin axis default to straight; unmeasured spin is estimated.
-    fileprivate func simulatedFlight(elevationFeet: Double) -> ShotData? {
-        guard let ballMph = ball_mph, ballMph > 0, let launchDeg = launch_deg else { return nil }
-        let measuredSpin = spin_rpm.flatMap { $0 > 0 ? $0 : nil }
-        let spin = measuredSpin
-            ?? BallFlightModel.estimatedSpinRpm(ballMph: ballMph, clubMph: club_mph, launchDeg: launchDeg)
-        let flight = BallFlightModel.simulate(
-            ballMph: ballMph,
-            launchDeg: launchDeg,
-            directionDeg: direction_deg ?? 0,
-            spinRpm: spin,
-            spinAxisDeg: spin_axis_deg ?? 0,
-            elevationFeet: elevationFeet
-        )
-        guard flight.carryYards > 0 else { return nil }
-        return ShotData(
-            ballSpeedMph: ballMph,
+    /// Copies the monitor's numbers into `ShotData`. Missing values stay missing.
+    fileprivate func reportedFlight() -> ShotData {
+        ShotData(
+            ballSpeedMph: ball_mph ?? 0,
             clubSpeedMph: club_mph ?? 0,
-            launchAngleDeg: launchDeg,
+            launchAngleDeg: launch_deg ?? 0,
             azimuthDeg: direction_deg ?? 0,
-            spinRateRpm: Int(spin.rounded()),
+            spinRateRpm: Int((spin_rpm ?? 0).rounded()),
             spinAxisDeg: spin_axis_deg ?? 0,
-            carryYards: flight.carryYards,
-            apexYards: flight.apexYards,
-            offlineYards: flight.offlineYards
+            carryYards: carry_yds ?? 0,
+            totalYards: total_yds,
+            attackAngleDeg: attack_deg,
+            clubPathDeg: club_path_deg,
+            faceToPathDeg: face_to_path_deg,
+            apexYards: apex_yds,
+            offlineYards: curve_yds,
+            smash: smash,
+            reportsMeasuredValues: true,
+            carryWasProvided: carry_yds != nil,
+            launchWasProvided: launch_deg != nil
         )
     }
 }

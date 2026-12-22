@@ -13,7 +13,7 @@ struct TrackManRangeView: View {
     @State private var alignmentDismissed = false
 
     private var recordedShots: [ShotData] {
-        let monitorShots = link.shots.compactMap(\.flightShotData).filter(\.hasRecordedFlight)
+        let monitorShots = link.shots.compactMap(\.flightShotData)
         return monitorShots.isEmpty ? manager.shotHistory.filter(\.hasRecordedFlight) : monitorShots
     }
 
@@ -23,8 +23,6 @@ struct TrackManRangeView: View {
 
             TrackManWebRangeView(
                 shots: recordedShots,
-                elevationFeet: link.elevationFeet,
-                onElevationChange: { link.elevationFeet = $0 },
                 tracerColor: tracerColor,
                 onTracerColorChange: { tracerColor = $0 }
             ) {

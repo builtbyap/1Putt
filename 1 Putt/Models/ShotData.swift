@@ -18,6 +18,12 @@ struct ShotData: Codable, Identifiable {
     let apexYards: Double?
     /// Landing distance from the target line, positive right.
     let offlineYards: Double?
+    /// Smash factor as reported by the launch monitor. Nil when it wasn't sent.
+    let smash: Double?
+    /// True for shots whose numbers come from the launch monitor and must be shown as sent.
+    let reportsMeasuredValues: Bool
+    let carryWasProvided: Bool
+    let launchWasProvided: Bool
 
     enum CodingKeys: String, CodingKey {
         case ballSpeedMph
@@ -34,6 +40,10 @@ struct ShotData: Codable, Identifiable {
         case faceToPathDeg
         case apexYards
         case offlineYards
+        case smash
+        case reportsMeasuredValues
+        case carryWasProvided
+        case launchWasProvided
     }
 
     init(
@@ -50,7 +60,11 @@ struct ShotData: Codable, Identifiable {
         clubPathDeg: Double? = nil,
         faceToPathDeg: Double? = nil,
         apexYards: Double? = nil,
-        offlineYards: Double? = nil
+        offlineYards: Double? = nil,
+        smash: Double? = nil,
+        reportsMeasuredValues: Bool = false,
+        carryWasProvided: Bool = true,
+        launchWasProvided: Bool = true
     ) {
         self.ballSpeedMph = ballSpeedMph
         self.clubSpeedMph = clubSpeedMph
@@ -66,6 +80,10 @@ struct ShotData: Codable, Identifiable {
         self.faceToPathDeg = faceToPathDeg
         self.apexYards = apexYards
         self.offlineYards = offlineYards
+        self.smash = smash
+        self.reportsMeasuredValues = reportsMeasuredValues
+        self.carryWasProvided = carryWasProvided
+        self.launchWasProvided = launchWasProvided
     }
 
     init(from decoder: Decoder) throws {
@@ -84,6 +102,10 @@ struct ShotData: Codable, Identifiable {
         faceToPathDeg = try container.decodeIfPresent(Double.self, forKey: .faceToPathDeg)
         apexYards = try container.decodeIfPresent(Double.self, forKey: .apexYards)
         offlineYards = try container.decodeIfPresent(Double.self, forKey: .offlineYards)
+        smash = try container.decodeIfPresent(Double.self, forKey: .smash)
+        reportsMeasuredValues = try container.decodeIfPresent(Bool.self, forKey: .reportsMeasuredValues) ?? false
+        carryWasProvided = try container.decodeIfPresent(Bool.self, forKey: .carryWasProvided) ?? true
+        launchWasProvided = try container.decodeIfPresent(Bool.self, forKey: .launchWasProvided) ?? true
     }
 
     var spinLabel: String? {

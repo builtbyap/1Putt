@@ -7,10 +7,14 @@ export default function App() {
   const [pickedId, setPickedId] = useState(null);
   const [replayKey, setReplayKey] = useState(0);
 
-  const latestId = session.selectedId ?? session.shots[0]?.id ?? null;
+  const latest = session.shots[0];
+  const latestId = session.selectedId ?? latest?.id ?? null;
+  // Include the newest shot's carry so a result that arrives in two messages
+  // still jumps the range to the finished numbers.
+  const latestKey = latest ? `${latest.id}:${latest.carry}:${latest.ballSpeed}:${latest.spin}` : '';
   useEffect(() => {
     setPickedId(latestId);
-  }, [latestId, session.shots.length]);
+  }, [latestId, latestKey]);
 
   const shot = session.shots.find((s) => s.id === pickedId) ?? null;
 
@@ -21,7 +25,6 @@ export default function App() {
       onSelectShot={setPickedId}
       replayKey={replayKey}
       onReplay={() => setReplayKey((k) => k + 1)}
-      elevationFt={session.elevationFt}
       tracerColor={session.tracerColor}
     />
   );

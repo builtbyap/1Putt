@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import pineUrl from './assets/pine.glb?url';
 import RangeGround, { groundHeight } from './RangeGround';
 import TeeGrass from './TeeGrass';
-import { DEFAULT_TRACER_COLOR, hasRecordedFlight, sendBack, sendElevation, setTracerColor } from './pitraxBridge';
+import { DEFAULT_TRACER_COLOR, hasRecordedFlight, sendBack, setTracerColor } from './pitraxBridge';
 
 // -------------------------------------------------------------
 // 1. PHOTOREALISTIC TRACER RIBBON (TrackMan Style)
@@ -19,7 +19,7 @@ function TrackmanTracer({ carryYds = 250, apexYds = 35, offlineYds = 0, color = 
   // A yard or less of curve reads as straight, so it gets no ground shadow.
   const showGroundShadow = Math.abs(offlineYds) > 1;
 
-  const { points, tubeGeo, curtainGeo, shadowGeo } = useMemo(() => {
+  const { points, tubeGeo, shadowGeo } = useMemo(() => {
     const points = [];
     const groundPoints = [];
     for (let i = 0; i <= TRACER_SEGMENTS; i++) {
@@ -33,18 +33,6 @@ function TrackmanTracer({ carryYds = 250, apexYds = 35, offlineYds = 0, color = 
 
     const curve = new THREE.CatmullRomCurve3(points);
     const tubeGeo = new THREE.TubeGeometry(curve, TRACER_SEGMENTS, 0.1, TRACER_RADIAL, false);
-
-    const curtain = [];
-    for (let i = 0; i < TRACER_SEGMENTS; i++) {
-      const p1 = points[i];
-      const p2 = points[i + 1];
-      const g1 = groundPoints[i];
-      const g2 = groundPoints[i + 1];
-      curtain.push(p1.x, p1.y, p1.z, g1.x, g1.y, g1.z, p2.x, p2.y, p2.z);
-      curtain.push(g1.x, g1.y, g1.z, g2.x, g2.y, g2.z, p2.x, p2.y, p2.z);
-    }
-    const curtainGeo = new THREE.BufferGeometry();
-    curtainGeo.setAttribute('position', new THREE.Float32BufferAttribute(curtain, 3));
 
     let shadowGeo = null;
     if (Math.abs(offlineYds) > 1) {
@@ -81,22 +69,19 @@ function TrackmanTracer({ carryYds = 250, apexYds = 35, offlineYds = 0, color = 
     }
 
     tubeGeo.setDrawRange(0, 0);
-    curtainGeo.setDrawRange(0, 0);
-    return { points, tubeGeo, curtainGeo, shadowGeo };
+    return { points, tubeGeo, shadowGeo };
   }, [carryYds, apexYds, offlineYds]);
 
   useEffect(() => () => {
     tubeGeo.dispose();
-    curtainGeo.dispose();
     shadowGeo?.dispose();
-  }, [tubeGeo, curtainGeo, shadowGeo]);
+  }, [tubeGeo, shadowGeo]);
 
   useFrame((_, delta) => {
     if (progress.current >= 1) return;
     progress.current = Math.min(1, progress.current + delta / FLIGHT_SECONDS);
     const drawn = Math.floor(progress.current * TRACER_SEGMENTS);
     tubeGeo.setDrawRange(0, drawn * TRACER_RADIAL * 6);
-    curtainGeo.setDrawRange(0, drawn * 6);
     shadowGeo?.setDrawRange(0, drawn * 6);
   });
 
@@ -106,9 +91,6 @@ function TrackmanTracer({ carryYds = 250, apexYds = 35, offlineYds = 0, color = 
     <group>
       <mesh geometry={tubeGeo}>
         <meshBasicMaterial color={color} transparent opacity={0.9} side={THREE.DoubleSide} toneMapped={false} />
-      </mesh>
-      <mesh geometry={curtainGeo}>
-        <meshBasicMaterial color={color} transparent opacity={0.16} side={THREE.DoubleSide} depthWrite={false} toneMapped={false} />
       </mesh>
       {showGroundShadow && shadowGeo && (
         <mesh geometry={shadowGeo}>
@@ -237,15 +219,6 @@ const METRICS = [
   { key: 'faceToPath', label: 'FACE/PATH', unit: 'deg' },
 ];
 
-const ELEVATION_PRESETS = [
-  { label: 'Sea level', feet: 0 },
-  { label: '1,000 ft', feet: 1000 },
-  { label: '2,500 ft', feet: 2500 },
-  { label: 'Denver 5,280 ft', feet: 5280 },
-  { label: '7,500 ft', feet: 7500 },
-];
-const MAX_ELEVATION_FT = 10000;
-
 const TRACER_COLORS = [
   { label: 'Cyan', color: DEFAULT_TRACER_COLOR },
   { label: 'Red', color: '#ff3b30' },
@@ -258,35 +231,7 @@ const TRACER_COLORS = [
   { label: 'White', color: '#ffffff' },
 ];
 
-// Standard atmosphere, same formula as BallFlightModel.swift.
-function airThinnerPercent(feet) {
-  const ratio = Math.pow(1 - 2.25577e-5 * feet * 0.3048, 4.2559);
-  return Math.round((1 - ratio) * 100);
-}
-
-function SettingsPanel({ elevationFt, tracerColor, onClose }) {
-  const [feet, setFeet] = useState(elevationFt);
-  const sendTimer = useRef(null);
-  const pending = useRef(null);
-
-  const flush = () => {
-    clearTimeout(sendTimer.current);
-    if (pending.current !== null) sendElevation(pending.current);
-    pending.current = null;
-  };
-
-  useEffect(() => flush, []);
-
-  const choose = (value, immediate = false) => {
-    setFeet(value);
-    pending.current = value;
-    clearTimeout(sendTimer.current);
-    if (immediate) flush();
-    else sendTimer.current = setTimeout(flush, 200);
-  };
-
-  const thinner = airThinnerPercent(feet);
-
+function SettingsPanel({ tracerColor, onClose }) {
   return (
     <>
       <div className="absolute inset-0 z-30" onClick={onClose} />
@@ -298,36 +243,7 @@ function SettingsPanel({ elevationFt, tracerColor, onClose }) {
           </button>
         </div>
 
-        <div className="flex items-baseline justify-between">
-          <span className="text-gray-400 font-bold tracking-wider">ELEVATION</span>
-          <span className="text-lg font-extrabold font-mono">{feet.toLocaleString()} ft</span>
-        </div>
-        <input
-          type="range"
-          min={0}
-          max={MAX_ELEVATION_FT}
-          step={10}
-          value={feet}
-          onChange={(e) => choose(Number(e.target.value))}
-          className="w-full my-2 accent-cyan-400"
-        />
-        <div className="flex flex-wrap gap-1.5">
-          {ELEVATION_PRESETS.map((p) => (
-            <button
-              key={p.feet}
-              onClick={() => choose(p.feet, true)}
-              className={`px-2 py-1 rounded border ${feet === p.feet ? 'bg-cyan-400/20 border-cyan-400/80 text-cyan-200' : 'bg-white/5 border-white/10 text-gray-300'}`}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
-        <p className="mt-2 text-[10px] leading-snug text-gray-400">
-          {thinner > 0 ? `Air is about ${thinner}% thinner than at sea level, so shots carry farther.` : 'Standard sea-level air.'}{' '}
-          Carry for every shot is recalculated.
-        </p>
-
-        <div className="mt-3 pt-3 border-t border-white/10">
+        <div>
           <div className="flex items-center justify-between mb-2">
             <span className="text-gray-400 font-bold tracking-wider">TRACER COLOR</span>
             <span className="h-1.5 w-10 rounded-full" style={{ backgroundColor: tracerColor }} />
@@ -432,7 +348,7 @@ function StatsBanner({ shot }) {
 // -------------------------------------------------------------
 // 4. MAIN 3D CANVAS WITH ENVIRONMENT LIGHTING & REALISM
 // -------------------------------------------------------------
-export default function DrivingRangeCanvas({ shots = [], shot = null, onSelectShot, replayKey = 0, onReplay, elevationFt = 0, tracerColor = DEFAULT_TRACER_COLOR }) {
+export default function DrivingRangeCanvas({ shots = [], shot = null, onSelectShot, replayKey = 0, onReplay, tracerColor = DEFAULT_TRACER_COLOR }) {
   const showFlight = hasRecordedFlight(shot);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -500,8 +416,8 @@ export default function DrivingRangeCanvas({ shots = [], shot = null, onSelectSh
           <TrackmanTracer
             key={`${shot.id}-${shot.carry}-${replayKey}`}
             carryYds={parseFloat(shot.carry)}
-            apexYds={Number(shot.apexYds) || 25}
-            offlineYds={(Number(shot.offlineFt) || 0) / 3}
+            apexYds={shot.apexYds == null ? 0 : Number(shot.apexYds)}
+            offlineYds={shot.offlineFt == null ? 0 : Number(shot.offlineFt) / 3}
             color={tracerColor}
           />
         )}
@@ -509,7 +425,7 @@ export default function DrivingRangeCanvas({ shots = [], shot = null, onSelectSh
 
       <TopBar shots={shots} shot={shot} onSelectShot={onSelectShot} onReplay={onReplay} onOpenSettings={() => setSettingsOpen(true)} />
       {settingsOpen && (
-        <SettingsPanel elevationFt={elevationFt} tracerColor={tracerColor} onClose={() => setSettingsOpen(false)} />
+        <SettingsPanel tracerColor={tracerColor} onClose={() => setSettingsOpen(false)} />
       )}
 
       {!showFlight && (
