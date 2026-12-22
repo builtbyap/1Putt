@@ -108,6 +108,8 @@ final class LaunchMonitorLink: ObservableObject {
     @Published var connected = false
     @Published var shots: [Shot] = []
     @Published var cameraImage: UIImage?
+    /// IP address of the connected launch monitor, used for the alignment camera page.
+    @Published var monitorHost: String?
 
     private static let serviceType = "_golfshot._tcp"
 
@@ -144,6 +146,7 @@ final class LaunchMonitorLink: ObservableObject {
         restartPending = false
         connected = false
         cameraImage = nil
+        monitorHost = nil
     }
 
     private func connect(to endpoint: NWEndpoint) {
@@ -159,6 +162,7 @@ final class LaunchMonitorLink: ObservableObject {
                 switch state {
                 case .ready:
                     self.connected = true
+                    self.monitorHost = Self.hostAddress(of: connection)
                     self.receive(on: connection)
                 case .failed, .waiting:
                     self.handleDisconnect()
@@ -224,19 +228,46 @@ final class LaunchMonitorLink: ObservableObject {
     private func decodeCameraFrame(_ json: [String: Any]) {
         guard let base64 = json["image"] as? String else { return }
         let connection = self.connection
-        Task.detached(priority: .userInitiated) { [weak self] in
-            guard let imageData = Data(base64Encoded: base64, options: .ignoreUnknownCharacters),
-                  let image = UIImage(data: imageData) else { return }
-            await MainActor.run {
-                guard let self, self.connection === connection else { return }
-                self.cameraImage = image
-            }
+        Task { [weak self] in
+            let imageData = await Task.detached(priority: .userInitiated) {
+                Data(base64Encoded: base64, options: .ignoreUnknownCharacters)
+            }.value
+            guard let self, let imageData, let image = UIImage(data: imageData),
+                  self.connection === connection else { return }
+            self.cameraImage = image
+        }
+    }
+
+    /// Numeric address of the shot connection, or nil if it hasn't resolved yet.
+    private static func addressWithoutInterface(_ text: String) -> String {
+        let bare = text.split(separator: "%").first.map(String.init) ?? text
+        if bare.hasPrefix("["), bare.hasSuffix("]") {
+            return String(bare.dropFirst().dropLast())
+        }
+        return bare
+    }
+
+    private static func hostAddress(of connection: NWConnection) -> String? {
+        guard case .hostPort(let host, _)? = connection.currentPath?.remoteEndpoint else { return nil }
+        switch host {
+        case .ipv4(let address):
+            // The address description can include the interface, as in 192.168.1.103%en0.
+            // A URL cannot use that form, so keep only the numeric address.
+            return Self.addressWithoutInterface("\(address)")
+        case .ipv6(let address):
+            let bare = Self.addressWithoutInterface("\(address)")
+            return "[\(bare)]"
+        case .name(let name, _):
+            return name
+        @unknown default:
+            return nil
         }
     }
 
     private func handleDisconnect() {
         connected = false
         cameraImage = nil
+        monitorHost = nil
         connection?.cancel()
         connection = nil
 

@@ -80,11 +80,11 @@ enum RangeWebSessionBuilder {
     }
 
     /// `#RRGGBB`
-    static func isHexColor(_ value: String) -> Bool {
+    nonisolated static func isHexColor(_ value: String) -> Bool {
         value.count == 7 && value.first == "#" && value.dropFirst().allSatisfy(\.isHexDigit)
     }
 
-    private static func offlineLabel(_ yards: Double) -> String {
+    nonisolated private static func offlineLabel(_ yards: Double) -> String {
         if abs(yards) < 0.5 { return "0" }
         return "\(Int(abs(yards).rounded()))\(yards > 0 ? "R" : "L")"
     }

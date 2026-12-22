@@ -64,7 +64,7 @@ struct TrackManRangeView: View {
 
     private var alignmentOverlay: some View {
         GeometryReader { geo in
-            let cameraHeight = min(190, max(120, geo.size.height - 132))
+            let cameraHeight = max(180, geo.size.height - 132)
             ZStack {
                 Color.black.opacity(0.55).ignoresSafeArea()
                 VStack(spacing: 10) {
@@ -90,7 +90,7 @@ struct TrackManRangeView: View {
                         Color.clear.frame(width: 72, height: 1)
                     }
                     AlignmentOverlayView(
-                        cameraImage: link.cameraImage ?? manager.liveCameraImage,
+                        host: link.monitorHost,
                         cameraHeight: cameraHeight
                     )
                     Button("Continue to Range", action: closeAlignment)

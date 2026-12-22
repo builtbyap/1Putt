@@ -66,7 +66,7 @@ struct SessionDashboardView: View {
                             .foregroundColor(.secondary)
                             .padding(.horizontal)
 
-                        AlignmentOverlayView(cameraImage: link.cameraImage ?? manager.liveCameraImage)
+                        AlignmentOverlayView(host: link.monitorHost)
                     }
 
                     VStack(spacing: 12) {

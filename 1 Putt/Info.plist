@@ -6,6 +6,11 @@
 	<array>
 		<string>_golfshot._tcp</string>
 	</array>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Connects to your launch monitor to receive shots.</string>
 </dict>
