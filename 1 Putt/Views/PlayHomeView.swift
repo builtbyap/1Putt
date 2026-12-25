@@ -87,6 +87,8 @@ struct PlayHomeView: View {
             .navigationDestination(item: $selectedMode) { mode in
                 if mode == .range {
                     TrackManRangeView()
+                } else if mode == .courses {
+                    CoursePickerView()
                 } else {
                     SessionDashboardView()
                 }

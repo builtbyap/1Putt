@@ -5,7 +5,7 @@ import SwiftUI
 import UIKit
 
 /// Listens for shots and alignment camera frames from the launch monitor that advertises
-/// `_golfshot._tcp` over Bonjour. Receive-only: nothing is ever sent back to the monitor.
+/// `_golfshot._tcp` over Bonjour. The only message sent back is the chipping-mode command.
 final class LaunchMonitorLink: ObservableObject {
     struct Shot: Identifiable {
         let shot: Int
@@ -27,6 +27,10 @@ final class LaunchMonitorLink: ObservableObject {
         let club_path_deg: Double?
         let face_to_path_deg: Double?
         let smash: Double?
+        /// True when the monitor measured this shot in chip mode. Missing means false.
+        let chip: Bool?
+
+        var isChip: Bool { chip ?? false }
 
         /// The same numbers, copied into `ShotData` for the range and dashboard. Nothing is calculated.
         fileprivate(set) var flightShotData: ShotData?
@@ -62,6 +66,13 @@ final class LaunchMonitorLink: ObservableObject {
             club_path_deg = Self.number(body, ["club_path_deg", "club_path", "path", "clubPath"])
             face_to_path_deg = Self.number(body, ["face_to_path_deg", "face_to_path", "faceToPath"])
             smash = Self.number(body, ["smash", "smash_factor", "smashFactor"])
+            if let flag = body["chip"] as? Bool {
+                chip = flag
+            } else if let number = body["chip"] as? NSNumber {
+                chip = number.boolValue
+            } else {
+                chip = nil
+            }
 
             let hasMetric = [ball_mph, club_mph, launch_deg, carry_yds, total_yds, spin_rpm].contains { $0 != nil }
             guard hasMetric else { return nil }
@@ -105,11 +116,18 @@ final class LaunchMonitorLink: ObservableObject {
         }
     }
 
+    /// Each newly hit shot, once. Shots replayed on connect and corrections to the shot
+    /// that was just sent only update `shots`, so a round never counts them as strokes.
+    let liveShots = PassthroughSubject<Shot, Never>()
+    private var lastAcceptedAt = Date.distantPast
+
     @Published var connected = false
     @Published var shots: [Shot] = []
     @Published var cameraImage: UIImage?
     /// IP address of the connected launch monitor, used for the alignment camera page.
     @Published var monitorHost: String?
+    /// Current chipping mode reported by the monitor. The toggle writes this through `setChipMode`.
+    @Published private(set) var chipMode = false
 
     private static let serviceType = "_golfshot._tcp"
 
@@ -194,9 +212,38 @@ final class LaunchMonitorLink: ObservableObject {
         }
     }
 
+    /// Asks the monitor to enter or leave chipping mode. The published value updates immediately;
+    /// the next hello or shot_mode message from the monitor is what confirms it.
+    func setChipMode(_ on: Bool) {
+        chipMode = on
+        guard let connection else {
+            print("Chip mode command not sent: launch monitor is not connected.")
+            return
+        }
+        let payload: [String: Any] = ["cmd": "chip", "on": on]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload) else {
+            print("Chip mode command not sent: could not encode the command.")
+            return
+        }
+        let meta = NWProtocolWebSocket.Metadata(opcode: .text)
+        let ctx = NWConnection.ContentContext(identifier: "chip", metadata: [meta])
+        connection.send(content: data, contentContext: ctx, isComplete: true, completion: .contentProcessed { [weak self] error in
+            if let error {
+                print("Chip mode command failed: \(error)")
+            }
+            _ = self
+        })
+    }
+
     private func handle(_ data: Data) {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
         let type = json["type"] as? String
+        // The monitor reports chipping mode on connect and whenever the mode changes.
+        // Update chipMode directly so this never echoes a command back to the monitor.
+        if type == "hello" || type == "shot_mode" {
+            chipMode = (json["shot_mode"] as? String == "chip")
+            return
+        }
         if type == "camera_frame" {
             decodeCameraFrame(json)
             return
@@ -204,7 +251,7 @@ final class LaunchMonitorLink: ObservableObject {
         // On connect the monitor sends the shots it already has.
         if type == "recent", let recent = json["shots"] as? [[String: Any]] {
             for item in recent {
-                accept(item)
+                accept(item, isLive: false)
             }
             return
         }
@@ -215,15 +262,48 @@ final class LaunchMonitorLink: ObservableObject {
         accept(json)
     }
 
-    private func accept(_ json: [String: Any]) {
+    private func accept(_ json: [String: Any], isLive: Bool = true) {
         let nextNumber = (shots.map(\.shot).max() ?? 0) + 1
         guard var shot = Shot(json: json, fallbackShot: nextNumber) else { return }
         shot.flightShotData = shot.reportedFlight()
+        let isCorrection = shots.first?.shot == shot.shot && Date().timeIntervalSince(lastAcceptedAt) < 5
+        lastAcceptedAt = Date()
         if let index = shots.firstIndex(where: { $0.shot == shot.shot }) {
             shots.remove(at: index)
         }
         shots.insert(shot, at: 0)
+        if isLive && !isCorrection {
+            liveShots.send(shot)
+        }
     }
+
+    #if DEBUG
+    /// Sends a random plausible shot for the distance to `liveShots`, without the monitor.
+    /// It is not added to `shots`, so test shots stay out of the shot list.
+    func simulateShot(yards: Double) {
+        let clubs: [(mph: Double, launch: Double, spin: Double?)] = [
+            (165, 12, 2600), (145, 14, 3500), (120, 16, 7000), (102, 24, 9000), (80, 28, 8000),
+            (60, 33, 6500), (50, 37, nil), (41, 39, nil), (32, 37, nil), (24, 35, nil), (16, 35, nil)
+        ]
+        let target = yards * HoleLayout.metersPerYard
+        let club = clubs.min { a, b in
+            func miss(_ club: (mph: Double, launch: Double, spin: Double?)) -> Double {
+                let input = ShotInput(ballMph: club.mph, launchDeg: club.launch, spinRpm: club.spin)
+                return abs(BallFlightSimulator.simulate(input, from: .zero, aimHeading: 0) { _ in .fairway }.carryMeters - target)
+            }
+            return miss(a) < miss(b)
+        } ?? clubs[0]
+        var json: [String: Any] = [
+            "type": "shot",
+            "ball_mph": club.mph * Double.random(in: 0.94...1.04),
+            "launch_deg": club.launch + Double.random(in: -2...2),
+            "direction_deg": Double.random(in: -4...4)
+        ]
+        json["spin_rpm"] = club.spin
+        guard let shot = Shot(json: json, fallbackShot: (shots.map(\.shot).max() ?? 0) + 1) else { return }
+        liveShots.send(shot)
+    }
+    #endif
 
     private func decodeCameraFrame(_ json: [String: Any]) {
         guard let base64 = json["image"] as? String else { return }

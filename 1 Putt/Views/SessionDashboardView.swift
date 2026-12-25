@@ -104,7 +104,10 @@ struct SessionDashboardView: View {
                             .foregroundColor(.secondary)
                             .padding(.horizontal)
 
-                        GolfTrajectoryView(shot: latestShot)
+                        GolfTrajectoryView(
+                            shot: latestShot,
+                            isChip: link.shots.isEmpty ? false : (link.shots.first?.isChip ?? false)
+                        )
                             .padding(.horizontal)
                     }
 

@@ -3,6 +3,8 @@ import SceneKit
 
 struct GolfTrajectoryView: View {
     var shot: ShotData?
+    /// Whether the newest shot was measured in chip mode. Drawing math does not use this.
+    var isChip: Bool = false
 
     var body: some View {
         SceneView(
@@ -17,6 +19,7 @@ struct GolfTrajectoryView: View {
                 .stroke(Color(.separator), lineWidth: 0.5)
         )
         .shadow(color: Color.black.opacity(0.06), radius: 10, x: 0, y: 5)
+        .accessibilityValue(isChip ? "Chip" : "Full shot")
     }
 
     private func createScene(for shot: ShotData?) -> SCNScene {

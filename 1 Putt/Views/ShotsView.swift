@@ -1,5 +1,18 @@
 import SwiftUI
 
+/// Shows and sets the monitor's chipping mode. Used by the shot list and the 3D round.
+struct ChippingToggle: View {
+    @EnvironmentObject private var link: LaunchMonitorLink
+
+    var body: some View {
+        Toggle("Chipping", isOn: Binding(
+            get: { link.chipMode },
+            set: { link.setChipMode($0) }
+        ))
+        .disabled(!link.connected)
+    }
+}
+
 struct ShotsView: View {
     @EnvironmentObject private var link: LaunchMonitorLink
 
@@ -9,6 +22,14 @@ struct ShotsView: View {
                 HStack {
                     Text("Shot \(shot.shot)")
                         .fontWeight(.semibold)
+                    if shot.isChip {
+                        Text("Chip")
+                            .font(.caption2.weight(.bold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.orange.opacity(0.18), in: Capsule())
+                            .foregroundStyle(.orange)
+                    }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(ballSpeed(shot))
@@ -19,6 +40,11 @@ struct ShotsView: View {
                 }
             }
             .navigationTitle(link.connected ? "Connected" : "Searching…")
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    ChippingToggle()
+                }
+            }
         }
         .onAppear {
             link.start()

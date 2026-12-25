@@ -1,0 +1,686 @@
+[
+ {
+  "osmId": "relation/12152889",
+  "name": "Kapalua, Plantation Course",
+  "place": "Kapalua, Hawaii",
+  "event": "The Sentry 2026",
+  "latitude": 21.00474,
+  "longitude": -156.64083,
+  "file": "tour-kapalua"
+ },
+ {
+  "osmId": "way/925998200",
+  "name": "Waialae Country Club",
+  "place": "Honolulu, Hawaii",
+  "event": "Sony Open in Hawaii",
+  "latitude": 21.2744,
+  "longitude": -157.77559,
+  "file": "tour-waialae"
+ },
+ {
+  "osmId": "relation/19223852",
+  "name": "PGA West, Pete Dye Stadium Course",
+  "place": "La Quinta, California",
+  "event": "The American Express",
+  "latitude": 33.65096,
+  "longitude": -116.25984,
+  "file": "tour-pgawest-stadium"
+ },
+ {
+  "osmId": "relation/3581122",
+  "name": "PGA West, Nicklaus Tournament Course",
+  "place": "La Quinta, California",
+  "event": "The American Express",
+  "latitude": 33.64184,
+  "longitude": -116.25247,
+  "file": "tour-pgawest-nicklaus"
+ },
+ {
+  "osmId": "relation/326316",
+  "name": "La Quinta Country Club",
+  "place": "La Quinta, California",
+  "event": "The American Express",
+  "latitude": 33.6904,
+  "longitude": -116.30064,
+  "file": "tour-laquinta"
+ },
+ {
+  "osmId": "relation/21909524",
+  "name": "Torrey Pines, South Course",
+  "place": "San Diego, California",
+  "event": "The Sentry, Farmers Insurance Open",
+  "latitude": 32.89766,
+  "longitude": -117.24695,
+  "file": "tour-torrey-south"
+ },
+ {
+  "osmId": "way/35679009",
+  "name": "Torrey Pines, North Course",
+  "place": "San Diego, California",
+  "event": "The Sentry, Farmers Insurance Open",
+  "latitude": 32.9084,
+  "longitude": -117.24821,
+  "file": "tour-torrey-north"
+ },
+ {
+  "osmId": "way/78388948",
+  "name": "TPC Scottsdale, Stadium Course",
+  "place": "Scottsdale, Arizona",
+  "event": "WM Phoenix Open",
+  "latitude": 33.64012,
+  "longitude": -111.91505,
+  "file": "tour-scottsdale"
+ },
+ {
+  "osmId": "relation/3741806",
+  "name": "Pebble Beach Golf Links",
+  "place": "Pebble Beach, California",
+  "event": "AT&T Pebble Beach Pro-Am, U.S. Open 2027",
+  "latitude": 36.56496,
+  "longitude": -121.93932,
+  "file": "tour-pebble"
+ },
+ {
+  "osmId": "way/281477606",
+  "name": "Spyglass Hill Golf Course",
+  "place": "Pebble Beach, California",
+  "event": "AT&T Pebble Beach Pro-Am",
+  "latitude": 36.58504,
+  "longitude": -121.95618,
+  "file": "tour-spyglass"
+ },
+ {
+  "osmId": "way/44652700",
+  "name": "The Riviera Country Club",
+  "place": "Pacific Palisades, California",
+  "event": "The Genesis Invitational",
+  "latitude": 34.04542,
+  "longitude": -118.50267,
+  "file": "tour-riviera"
+ },
+ {
+  "osmId": "way/1483954804",
+  "name": "PGA National, The Champion Course",
+  "place": "Palm Beach Gardens, Florida",
+  "event": "Cognizant Classic",
+  "latitude": 26.82417,
+  "longitude": -80.14718,
+  "file": "tour-pganational"
+ },
+ {
+  "osmId": "relation/5462405",
+  "name": "Arnold Palmer's Bay Hill Club & Lodge",
+  "place": "Orlando, Florida",
+  "event": "Arnold Palmer Invitational",
+  "latitude": 28.46247,
+  "longitude": -81.50841,
+  "file": "tour-bayhill"
+ },
+ {
+  "osmId": "way/373634946",
+  "name": "Grand Reserve Golf Club",
+  "place": "R\u00edo Grande, Puerto Rico",
+  "event": "Puerto Rico Open",
+  "latitude": 18.40554,
+  "longitude": -65.79921,
+  "file": "tour-grandreserve"
+ },
+ {
+  "osmId": "relation/1783123",
+  "name": "TPC Sawgrass, Stadium Course",
+  "place": "Ponte Vedra Beach, Florida",
+  "event": "The Players Championship",
+  "latitude": 30.19711,
+  "longitude": -81.39325,
+  "file": "tour-sawgrass"
+ },
+ {
+  "osmId": "relation/5462778",
+  "name": "Innisbrook Resort, Copperhead Course",
+  "place": "Palm Harbor, Florida",
+  "event": "Valspar Championship",
+  "latitude": 28.11446,
+  "longitude": -82.75072,
+  "file": "tour-innisbrook"
+ },
+ {
+  "osmId": "relation/13729803",
+  "name": "Memorial Park Golf Course",
+  "place": "Houston, Texas",
+  "event": "Houston Open",
+  "latitude": 29.77059,
+  "longitude": -95.43771,
+  "file": "tour-memorialpark"
+ },
+ {
+  "osmId": "way/79659611",
+  "name": "TPC San Antonio, Oaks Course",
+  "place": "San Antonio, Texas",
+  "event": "Valero Texas Open",
+  "latitude": 29.65851,
+  "longitude": -98.39587,
+  "file": "tour-tpcsa"
+ },
+ {
+  "osmId": "way/871993734",
+  "name": "Augusta National Golf Club",
+  "place": "Augusta, Georgia",
+  "event": "Masters Tournament",
+  "latitude": 33.4998,
+  "longitude": -82.02391,
+  "file": "tour-augusta"
+ },
+ {
+  "osmId": "relation/4813858",
+  "name": "Harbour Town Golf Links",
+  "place": "Hilton Head Island, South Carolina",
+  "event": "RBC Heritage",
+  "latitude": 32.12986,
+  "longitude": -80.80869,
+  "file": "tour-harbourtown"
+ },
+ {
+  "osmId": "relation/4260277",
+  "name": "TPC Louisiana",
+  "place": "Avondale, Louisiana",
+  "event": "Zurich Classic of New Orleans",
+  "latitude": 29.89885,
+  "longitude": -90.19425,
+  "file": "tour-tpcla"
+ },
+ {
+  "osmId": "way/112673308",
+  "name": "Trump National Doral, Blue Monster",
+  "place": "Miami, Florida",
+  "event": "Cadillac Championship",
+  "latitude": 25.82092,
+  "longitude": -80.34229,
+  "file": "tour-doral"
+ },
+ {
+  "osmId": "way/877659537",
+  "name": "Quail Hollow Club",
+  "place": "Charlotte, North Carolina",
+  "event": "Truist Championship",
+  "latitude": 35.11385,
+  "longitude": -80.84223,
+  "file": "tour-quailhollow"
+ },
+ {
+  "osmId": "way/793663795",
+  "name": "Dunes Golf & Beach Club",
+  "place": "Myrtle Beach, South Carolina",
+  "event": "Myrtle Beach Classic",
+  "latitude": 33.76325,
+  "longitude": -78.79828,
+  "file": "tour-dunes"
+ },
+ {
+  "osmId": "relation/9474270",
+  "name": "Aronimink Golf Club",
+  "place": "Newtown Square, Pennsylvania",
+  "event": "PGA Championship 2026",
+  "latitude": 40.00669,
+  "longitude": -75.41052,
+  "file": "tour-aronimink"
+ },
+ {
+  "osmId": "way/448674021",
+  "name": "TPC Craig Ranch",
+  "place": "McKinney, Texas",
+  "event": "The CJ Cup Byron Nelson",
+  "latitude": 33.14173,
+  "longitude": -96.72288,
+  "file": "tour-craigranch"
+ },
+ {
+  "osmId": "way/910555574",
+  "name": "PGA Frisco, Fields Ranch East",
+  "place": "Frisco, Texas",
+  "event": "PGA Championship 2027",
+  "latitude": 33.20743,
+  "longitude": -96.8514,
+  "file": "tour-frisco"
+ },
+ {
+  "osmId": "way/27865544",
+  "name": "Colonial Country Club",
+  "place": "Fort Worth, Texas",
+  "event": "Charles Schwab Challenge",
+  "latitude": 32.71928,
+  "longitude": -97.37158,
+  "file": "tour-colonial"
+ },
+ {
+  "osmId": "relation/337418",
+  "name": "Muirfield Village Golf Club",
+  "place": "Dublin, Ohio",
+  "event": "The Memorial Tournament",
+  "latitude": 40.1444,
+  "longitude": -83.14102,
+  "file": "tour-muirfieldv"
+ },
+ {
+  "osmId": "way/689056680",
+  "name": "Shinnecock Hills Golf Club",
+  "place": "Southampton, New York",
+  "event": "U.S. Open 2026",
+  "latitude": 40.89734,
+  "longitude": -72.44029,
+  "file": "tour-shinnecock"
+ },
+ {
+  "osmId": "relation/4091841",
+  "name": "TPC River Highlands",
+  "place": "Cromwell, Connecticut",
+  "event": "Travelers Championship",
+  "latitude": 41.62832,
+  "longitude": -72.6394,
+  "file": "tour-riverhighlands"
+ },
+ {
+  "osmId": "relation/12585470",
+  "name": "TPC Deere Run",
+  "place": "Silvis, Illinois",
+  "event": "John Deere Classic",
+  "latitude": 41.47831,
+  "longitude": -90.39376,
+  "file": "tour-deererun"
+ },
+ {
+  "osmId": "way/161230026",
+  "name": "The Renaissance Club",
+  "place": "North Berwick, Scotland",
+  "event": "Genesis Scottish Open",
+  "latitude": 56.05479,
+  "longitude": -2.80856,
+  "file": "tour-renaissance"
+ },
+ {
+  "osmId": "way/220489681",
+  "name": "Hurstbourne Country Club",
+  "place": "Louisville, Kentucky",
+  "event": "ISCO Championship",
+  "latitude": 38.23955,
+  "longitude": -85.59179,
+  "file": "tour-hurstbourne"
+ },
+ {
+  "osmId": "way/25720345",
+  "name": "Royal Birkdale Golf Club",
+  "place": "Southport, England",
+  "event": "The Open Championship 2026",
+  "latitude": 53.62362,
+  "longitude": -3.03726,
+  "file": "tour-birkdale"
+ },
+ {
+  "osmId": "way/1019045811",
+  "name": "St Andrews, Old Course",
+  "place": "St Andrews, Scotland",
+  "event": "The Open Championship 2027",
+  "latitude": 56.3523,
+  "longitude": -2.81665,
+  "file": "tour-standrews"
+ },
+ {
+  "osmId": "relation/16135348",
+  "name": "TPC Twin Cities",
+  "place": "Blaine, Minnesota",
+  "event": "3M Open",
+  "latitude": 45.17635,
+  "longitude": -93.21329,
+  "file": "tour-twincities"
+ },
+ {
+  "osmId": "relation/9389563",
+  "name": "Detroit Golf Club",
+  "place": "Detroit, Michigan",
+  "event": "Rocket Classic",
+  "latitude": 42.42542,
+  "longitude": -83.12635,
+  "file": "tour-detroit"
+ },
+ {
+  "osmId": "way/35828614",
+  "name": "Silverado Resort, North Course",
+  "place": "Napa, California",
+  "event": "Sompo Championship",
+  "latitude": 38.35572,
+  "longitude": -122.26344,
+  "file": "tour-silverado"
+ },
+ {
+  "osmId": "relation/22134823",
+  "name": "Sedgefield Country Club",
+  "place": "Greensboro, North Carolina",
+  "event": "GO by Raymond James",
+  "latitude": 36.01062,
+  "longitude": -79.88333,
+  "file": "tour-sedgefield"
+ },
+ {
+  "osmId": "relation/4849522",
+  "name": "TPC Southwind",
+  "place": "Memphis, Tennessee",
+  "event": "FedEx St. Jude Championship",
+  "latitude": 35.05412,
+  "longitude": -89.77953,
+  "file": "tour-southwind"
+ },
+ {
+  "osmId": "way/617944761",
+  "name": "Bellerive Country Club",
+  "place": "St. Louis, Missouri",
+  "event": "BMW Championship 2026",
+  "latitude": 38.66359,
+  "longitude": -90.48543,
+  "file": "tour-bellerive"
+ },
+ {
+  "osmId": "relation/22181037",
+  "name": "Liberty National Golf Club",
+  "place": "Jersey City, New Jersey",
+  "event": "BMW Championship 2027",
+  "latitude": 40.69359,
+  "longitude": -74.0744,
+  "file": "tour-libertynational"
+ },
+ {
+  "osmId": "way/25587469",
+  "name": "East Lake Golf Club",
+  "place": "Atlanta, Georgia",
+  "event": "Tour Championship",
+  "latitude": 33.74284,
+  "longitude": -84.30249,
+  "file": "tour-eastlake"
+ },
+ {
+  "osmId": "relation/16887283",
+  "name": "The Cliffs at Walnut Cove",
+  "place": "Asheville, North Carolina",
+  "event": "Biltmore Championship",
+  "latitude": 35.46216,
+  "longitude": -82.60214,
+  "file": "tour-walnutcove"
+ },
+ {
+  "osmId": "way/143789356",
+  "name": "Medinah Country Club, Course No. 3",
+  "place": "Medinah, Illinois",
+  "event": "Presidents Cup 2026",
+  "latitude": 41.95887,
+  "longitude": -88.04627,
+  "file": "tour-medinah"
+ },
+ {
+  "osmId": "way/283343615",
+  "name": "Adare Manor",
+  "place": "Adare, Ireland",
+  "event": "Ryder Cup 2027",
+  "latitude": 52.55848,
+  "longitude": -8.7744,
+  "file": "tour-adare"
+ },
+ {
+  "osmId": "way/1180990815",
+  "name": "Black Desert Resort",
+  "place": "Ivins, Utah",
+  "event": "Bank of Utah Championship",
+  "latitude": 37.15561,
+  "longitude": -113.65138,
+  "file": "tour-blackdesert"
+ },
+ {
+  "osmId": "relation/2194674",
+  "name": "Yokohama Country Club",
+  "place": "Yokohama, Japan",
+  "event": "Baycurrent Classic",
+  "latitude": 35.44624,
+  "longitude": 139.54385,
+  "file": "tour-yokohama"
+ },
+ {
+  "osmId": "way/174882622",
+  "name": "Port Royal Golf Course",
+  "place": "Southampton, Bermuda",
+  "event": "Butterfield Bermuda Championship",
+  "latitude": 32.26116,
+  "longitude": -64.87317,
+  "file": "tour-portroyal"
+ },
+ {
+  "osmId": "way/1038918827",
+  "name": "Vidanta Vallarta, Norman Course",
+  "place": "Nuevo Vallarta, Mexico",
+  "event": "Mexico Open",
+  "latitude": 20.68353,
+  "longitude": -105.26414,
+  "file": "tour-vidanta"
+ },
+ {
+  "osmId": "relation/3778021",
+  "name": "Omni Barton Creek, Fazio Canyons",
+  "place": "Austin, Texas",
+  "event": "Austin Championship",
+  "latitude": 30.27141,
+  "longitude": -97.877,
+  "file": "tour-bartoncreek"
+ },
+ {
+  "osmId": "way/301551447",
+  "name": "Sea Island, Seaside Course",
+  "place": "St. Simons Island, Georgia",
+  "event": "The RSM Classic",
+  "latitude": 31.14617,
+  "longitude": -81.40964,
+  "file": "tour-seaisland-seaside"
+ },
+ {
+  "osmId": "way/301551411",
+  "name": "Sea Island, Plantation Course",
+  "place": "St. Simons Island, Georgia",
+  "event": "The RSM Classic",
+  "latitude": 31.14368,
+  "longitude": -81.40318,
+  "file": "tour-seaisland-plantation"
+ },
+ {
+  "osmId": "way/222586240",
+  "name": "Albany Golf Course",
+  "place": "New Providence, Bahamas",
+  "event": "Hero World Challenge",
+  "latitude": 25.01176,
+  "longitude": -77.50214,
+  "file": "tour-albany"
+ },
+ {
+  "osmId": "relation/5462396",
+  "name": "Tibur\u00f3n Golf Club, Gold Course",
+  "place": "Naples, Florida",
+  "event": "Grant Thornton Invitational",
+  "latitude": 26.25423,
+  "longitude": -81.76223,
+  "file": "tour-tiburon"
+ },
+ {
+  "osmId": "relation/17057039",
+  "name": "TPC Toronto at Osprey Valley, North Course",
+  "place": "Caledon, Ontario",
+  "event": "RBC Canadian Open",
+  "latitude": 43.85435,
+  "longitude": -80.05281,
+  "file": "tour-osprey"
+ },
+ {
+  "osmId": "relation/9363443",
+  "name": "Caves Valley Golf Club",
+  "place": "Owings Mills, Maryland",
+  "event": "BMW Championship 2025",
+  "latitude": 39.44784,
+  "longitude": -76.73869,
+  "file": "tour-caves"
+ },
+ {
+  "osmId": "way/300114519",
+  "name": "The Country Club of Jackson",
+  "place": "Jackson, Mississippi",
+  "event": "Sanderson Farms Championship",
+  "latitude": 32.39681,
+  "longitude": -90.09159,
+  "file": "tour-jackson"
+ },
+ {
+  "osmId": "relation/8205542",
+  "name": "Old Greenwood Golf Course",
+  "place": "Truckee, California",
+  "event": "Barracuda Championship",
+  "latitude": 39.34422,
+  "longitude": -120.15011,
+  "file": "tour-greenwood"
+ },
+ {
+  "osmId": "way/29468839",
+  "name": "Bethpage Black",
+  "place": "Farmingdale, New York",
+  "event": "Ryder Cup 2025",
+  "latitude": 40.74939,
+  "longitude": -73.44546,
+  "file": "tour-bethpage"
+ },
+ {
+  "osmId": "relation/6174192",
+  "name": "Oakmont Country Club",
+  "place": "Oakmont, Pennsylvania",
+  "event": "U.S. Open 2025",
+  "latitude": 40.52915,
+  "longitude": -79.82267,
+  "file": "tour-oakmont"
+ },
+ {
+  "osmId": "way/1413316756",
+  "name": "Royal Portrush, Dunluce Links",
+  "place": "Portrush, Northern Ireland",
+  "event": "The Open Championship 2025",
+  "latitude": 55.20312,
+  "longitude": -6.62219,
+  "file": "tour-portrush"
+ },
+ {
+  "osmId": "way/141901145",
+  "name": "Philadelphia Cricket Club, Wissahickon Course",
+  "place": "Flourtown, Pennsylvania",
+  "event": "Truist Championship 2025",
+  "latitude": 40.10865,
+  "longitude": -75.2281,
+  "file": "tour-phillycricket"
+ },
+ {
+  "osmId": "way/59737644",
+  "name": "Valhalla Golf Club",
+  "place": "Louisville, Kentucky",
+  "event": "PGA Championship 2024",
+  "latitude": 38.24258,
+  "longitude": -85.47096,
+  "file": "tour-valhalla"
+ },
+ {
+  "osmId": "way/1358696570",
+  "name": "Pinehurst No. 2",
+  "place": "Pinehurst, North Carolina",
+  "event": "U.S. Open 2024",
+  "latitude": 35.19171,
+  "longitude": -79.46073,
+  "file": "tour-pinehurst"
+ },
+ {
+  "osmId": "way/1562088206",
+  "name": "Castle Pines Golf Club",
+  "place": "Castle Rock, Colorado",
+  "event": "BMW Championship 2024",
+  "latitude": 39.43625,
+  "longitude": -104.89935,
+  "file": "tour-castlepines"
+ },
+ {
+  "osmId": "relation/2816630",
+  "name": "TPC Summerlin",
+  "place": "Las Vegas, Nevada",
+  "event": "Shriners Children's Open",
+  "latitude": 36.18808,
+  "longitude": -115.29491,
+  "file": "tour-summerlin"
+ },
+ {
+  "osmId": "way/18080206",
+  "name": "Royal Troon, Old Course",
+  "place": "Troon, Scotland",
+  "event": "The Open Championship 2024",
+  "latitude": 55.52541,
+  "longitude": -4.6373,
+  "file": "tour-troon"
+ },
+ {
+  "osmId": "way/169405006",
+  "name": "Narashino Country Club",
+  "place": "Chiba, Japan",
+  "event": "ZOZO Championship",
+  "latitude": 35.81417,
+  "longitude": 140.14664,
+  "file": "tour-narashino"
+ },
+ {
+  "osmId": "way/80194594",
+  "name": "Royal Montreal Golf Club, Blue Course",
+  "place": "Montreal, Quebec",
+  "event": "Presidents Cup 2024",
+  "latitude": 45.49458,
+  "longitude": -73.90588,
+  "file": "tour-montreal"
+ },
+ {
+  "osmId": "way/290619725",
+  "name": "Le Golf National, Albatros Course",
+  "place": "Guyancourt, France",
+  "event": "Olympic Men's Golf 2024",
+  "latitude": 48.7506,
+  "longitude": 2.08679,
+  "file": "tour-national"
+ },
+ {
+  "osmId": "relation/3959252",
+  "name": "Keene Trace Golf Club, Champions Trace",
+  "place": "Nicholasville, Kentucky",
+  "event": "ISCO Championship 2024",
+  "latitude": 37.97173,
+  "longitude": -84.63559,
+  "file": "tour-keene"
+ },
+ {
+  "osmId": "way/20152024",
+  "name": "Hamilton Golf & Country Club",
+  "place": "Hamilton, Ontario",
+  "event": "RBC Canadian Open 2024",
+  "latitude": 43.21659,
+  "longitude": -79.9739,
+  "file": "tour-hamilton"
+ },
+ {
+  "osmId": "way/1271558496",
+  "name": "TPC Sawgrass, Dye's Valley Course",
+  "place": "Ponte Vedra Beach, Florida",
+  "event": "PGA Tour Q-School",
+  "latitude": 30.20091,
+  "longitude": -81.40015,
+  "file": "tour-dyesvalley"
+ },
+ {
+  "osmId": "relation/1783026",
+  "name": "Sawgrass Country Club, East/West",
+  "place": "Ponte Vedra Beach, Florida",
+  "event": "PGA Tour Q-School",
+  "latitude": 30.1868,
+  "longitude": -81.37365,
+  "file": "tour-sawgrasscc"
+ }
+]

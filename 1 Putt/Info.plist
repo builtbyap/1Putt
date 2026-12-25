@@ -13,5 +13,7 @@
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Connects to your launch monitor to receive shots.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Finds nearby golf courses from OpenStreetMap so you can import one to play.</string>
 </dict>
 </plist>
