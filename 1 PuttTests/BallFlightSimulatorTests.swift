@@ -28,8 +28,7 @@ final class BallFlightSimulatorTests: XCTestCase {
     func testSurfaceControlsRoll() {
         let shot = ShotInput(ballMph: 80, launchDeg: 25)
         func roll(_ lie: Lie) -> Double {
-            let flight = fly(shot, lie: lie)
-            return flight.totalMeters - flight.carryMeters
+            groundRoll(fly(shot, lie: lie))
         }
         let fairway = roll(.fairway)
         XCTAssertGreaterThan(fairway, 1)
@@ -37,6 +36,19 @@ final class BallFlightSimulatorTests: XCTestCase {
         XCTAssertEqual(roll(.green), fairway * 0.8, accuracy: 0.01)
         XCTAssertEqual(roll(.bunker), fairway * 0.05, accuracy: 0.01)
         XCTAssertEqual(roll(.water), 0, accuracy: 1e-9)
+    }
+
+    func testFairwayShotBouncesThenRolls() {
+        let flight = fly(ShotInput(ballMph: 100, launchDeg: 22, spinRpm: 7000))
+        let afterLanding = flight.points.filter { $0.time > flight.landingTime + 0.02 }
+        XCTAssertGreaterThan(afterLanding.map(\.position.y).max() ?? 0, 0.3, "The fairway sends the ball back up")
+        XCTAssertEqual(flight.rest.y, 0, accuracy: 1e-6)
+        XCTAssertGreaterThan(groundRoll(flight), 1, "The ball rolls after the last bounce")
+        XCTAssertGreaterThan(flight.totalMeters, flight.carryMeters + groundRoll(flight))
+
+        let rough = fly(ShotInput(ballMph: 100, launchDeg: 22, spinRpm: 7000), lie: .rough)
+        let roughAfter = rough.points.filter { $0.time > rough.landingTime + 0.02 }
+        XCTAssertLessThan(roughAfter.map(\.position.y).max() ?? 1, 0.05, "Rough checks the ball on the first landing")
     }
 
     func testSteeperLandingRollsLess() {
@@ -48,7 +60,10 @@ final class BallFlightSimulatorTests: XCTestCase {
 
     func testRollStopsWhenItReachesWater() {
         let shot = ShotInput(ballMph: 150, launchDeg: 12, spinRpm: 2600)
-        let edge = fly(shot).landing.z - 2
+        let open = fly(shot)
+        // Water starts one meter into the roll, after the fairway bounces have finished.
+        let rollStart = open.rest.z + groundRoll(open)
+        let edge = rollStart - 1
         let flight = BallFlightSimulator.simulate(shot, from: .zero, aimHeading: 0) { $0.y < edge ? .water : .fairway }
         XCTAssertEqual(flight.lie, .water)
         XCTAssertEqual(flight.rest.z, edge, accuracy: 0.11)
@@ -85,5 +100,21 @@ final class BallFlightSimulatorTests: XCTestCase {
 
     private func fly(_ shot: ShotInput, heading: Double = 0, lie: Lie = .fairway) -> FlightResult {
         BallFlightSimulator.simulate(shot, from: .zero, aimHeading: heading) { _ in lie }
+    }
+
+    /// Meters from the last time the ball comes down until it stops.
+    private func groundRoll(_ flight: FlightResult) -> Double {
+        let hopped = flight.points.contains {
+            $0.time > flight.landingTime + 0.02 && $0.position.y > flight.rest.y + 0.05
+        }
+        var start = flight.landing
+        if hopped {
+            var lastAir = 0
+            for (index, point) in flight.points.enumerated() where point.position.y > flight.rest.y + 0.0005 {
+                lastAir = index
+            }
+            start = flight.points[min(lastAir + 1, flight.points.count - 1)].position
+        }
+        return simd_length(SIMD2(flight.rest.x - start.x, flight.rest.z - start.z))
     }
 }

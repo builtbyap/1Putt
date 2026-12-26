@@ -4,6 +4,9 @@ import SwiftUI
 struct Round3DHUD: View {
     @EnvironmentObject private var link: LaunchMonitorLink
     @ObservedObject var model: Round3DViewModel
+    var tuftCount = 0
+    var showsPaintMap = false
+    var togglePaintMap: () -> Void = {}
     let close: () -> Void
 
     var body: some View {
@@ -101,6 +104,14 @@ struct Round3DHUD: View {
                 Button("Simulate Shot") { link.simulateShot(yards: model.yardsToPin) }
                     .buttonStyle(HUDButtonStyle())
                     .disabled(model.phase != .address)
+                Text("Tufts \(tuftCount)")
+                    .font(.caption.monospacedDigit().weight(.semibold))
+                    .foregroundStyle(.white)
+                    .shadow(radius: 2)
+                    .accessibilityLabel("Tuft count \(tuftCount)")
+                Button(showsPaintMap ? "Hide paint map" : "Paint map") { togglePaintMap() }
+                    .buttonStyle(HUDButtonStyle())
+                    .accessibilityLabel(showsPaintMap ? "Hide paint map" : "Show paint map")
                 #endif
                 Button(model.showsHoleView ? "Back to ball" : "Hole view") {
                     model.showsHoleView.toggle()

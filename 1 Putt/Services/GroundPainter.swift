@@ -44,6 +44,18 @@ nonisolated enum GroundPainter {
     static let shadeLight = 0.5
     static let slopeShading: Float = 0.45
 
+    /// Surface ids written by `surfaces`. Rough is ground that is none of the others.
+    enum Surface: UInt8 {
+        case rough = 0
+        case fairway = 1
+        case green = 2
+        case tee = 3
+        case sand = 4
+        case water = 5
+        /// Mapped soil, when a hole has it. The current importer has no soil outline.
+        case soil = 6
+    }
+
     static func paint(layout: HoleLayout, trees: [HoleLayout.Tree] = [], terrain: BunkerTerrain, bounds: CGRect) throws -> Image {
         let longest = Double(max(bounds.width, bounds.height))
         let scale = max(metersPerPixel, longest / Double(maxPixels))
@@ -86,6 +98,117 @@ nonisolated enum GroundPainter {
         }
     }
 
+    /// Paint-map weights, aligned with `paint`.
+    /// R is the fairway weight, G the first-cut weight, B marks green, sand and water,
+    /// and A is how far the stripes have faded in from the fairway edge.
+    static func surfaces(layout: HoleLayout, bounds: CGRect, course: CGRect) throws -> Image {
+        let longest = Double(max(bounds.width, bounds.height))
+        let scale = max(metersPerPixel, longest / Double(maxPixels))
+        let width = Int(Double(bounds.width) / scale), height = Int(Double(bounds.height) / scale)
+        guard width > 0, height > 0 else { throw Failure.tooLarge }
+
+        let kinds: [Feature.Kind: UInt32] = [.fairway: 0, .green: 1, .tee: 2, .bunker: 3, .water: 4]
+        var edges: [SIMD4<Float>] = []
+        var areas: [Area] = []
+        for area in layout.areas {
+            guard let kind = kinds[area.kind], area.polygon.count >= 3 else { continue }
+            let first = edges.count
+            var previous = area.polygon[area.polygon.count - 1]
+            for corner in area.polygon {
+                edges.append(SIMD4(Float(previous.x), Float(previous.y), Float(corner.x), Float(corner.y)))
+                previous = corner
+            }
+            areas.append(Area(
+                bounds: SIMD4(Float(area.bounds.minX), Float(area.bounds.minY), Float(area.bounds.maxX), Float(area.bounds.maxY)),
+                kind: kind, first: UInt32(first), count: UInt32(edges.count - first)
+            ))
+        }
+        struct SurfaceSetup {
+            var bounds: SIMD4<Float>
+            var course: SIMD4<Float>
+            var width: UInt32
+            var height: UInt32
+            var areaCount: UInt32
+            var unused: UInt32 = 0
+        }
+        let setup = SurfaceSetup(
+            bounds: SIMD4(Float(bounds.minX), Float(bounds.minY), Float(bounds.width), Float(bounds.height)),
+            course: SIMD4(Float(course.minX), Float(course.minY), Float(course.maxX), Float(course.maxY)),
+            width: UInt32(width), height: UInt32(height), areaCount: UInt32(areas.count)
+        )
+        if areas.isEmpty { areas.append(Area(bounds: .zero, kind: 0, first: 0, count: 0)) }
+        if edges.isEmpty { edges.append(.zero) }
+        return try run("surfaces", width: width, height: height) { encoder, device in
+            withUnsafeBytes(of: setup) { encoder.setBytes($0.baseAddress!, length: $0.count, index: 1) }
+            encoder.setBuffer(device.makeBuffer(bytes: areas, length: areas.count * MemoryLayout<Area>.stride), offset: 0, index: 2)
+            encoder.setBuffer(device.makeBuffer(bytes: edges, length: edges.count * MemoryLayout<SIMD4<Float>>.stride), offset: 0, index: 3)
+        }
+    }
+
+    /// White on the mapped green, black everywhere else. Same size as `surfaces`.
+    static func greenMask(layout: HoleLayout, bounds: CGRect, width: Int, height: Int) -> Image {
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let greens = layout.areas.filter { $0.kind == .green }
+        for y in 0..<height {
+            let z = bounds.minY + (Double(y) + 0.5) / Double(height) * bounds.height
+            for x in 0..<width {
+                let point = CGPoint(
+                    x: bounds.minX + (Double(x) + 0.5) / Double(width) * bounds.width,
+                    y: z
+                )
+                guard greens.contains(where: { $0.contains(point) }) else { continue }
+                let index = (y * width + x) * 4
+                pixels[index] = 255
+                pixels[index + 1] = 255
+                pixels[index + 2] = 255
+                pixels[index + 3] = 255
+            }
+        }
+        return Image(pixels: pixels, width: width, height: height)
+    }
+
+    /// Stripe direction per pixel, world x in red and world z in green, stored as 0.5 + 0.5 * direction.
+    static func directions(layout: HoleLayout, bounds: CGRect, width: Int, height: Int) -> Image {
+        let line = layout.mowingLine()
+        var pixels = [UInt8](repeating: 255, count: width * height * 4)
+        for row in 0..<height {
+            let z = bounds.minY + (Double(row) + 0.5) / Double(height) * bounds.height
+            for column in 0..<width {
+                let x = bounds.minX + (Double(column) + 0.5) / Double(width) * bounds.width
+                let direction = direction(at: SIMD2(x, z), along: line, fallback: layout.pin - layout.tee)
+                let i = (row * width + column) * 4
+                pixels[i] = UInt8(min(max((direction.x * 0.5 + 0.5) * 255, 0), 255))
+                pixels[i + 1] = UInt8(min(max((direction.y * 0.5 + 0.5) * 255, 0), 255))
+                pixels[i + 2] = 0
+                pixels[i + 3] = 255
+            }
+        }
+        return Image(pixels: pixels, width: width, height: height)
+    }
+
+    private static func direction(at point: SIMD2<Double>, along line: [SIMD2<Double>], fallback: SIMD2<Double>) -> SIMD2<Double> {
+        guard line.count >= 2 else {
+            let length = simd_length(fallback)
+            return length > 1e-6 ? fallback / length : SIMD2(0, -1)
+        }
+        var best = Double.infinity
+        var chosen = line[1] - line[0]
+        for index in 0..<(line.count - 1) {
+            let a = line[index], b = line[index + 1]
+            let gap = CourseGeometry.distance(
+                CGPoint(x: point.x, y: point.y),
+                toSegment: CGPoint(x: a.x, y: a.y),
+                CGPoint(x: b.x, y: b.y)
+            )
+            if gap < best {
+                best = gap
+                chosen = b - a
+            }
+        }
+        let length = simd_length(chosen)
+        return length > 1e-6 ? chosen / length : SIMD2(0, -1)
+    }
+
     /// Fine blades for close up, as a gray tile that repeats. Mid gray leaves the color as is.
     static func bladeTile(size: Int = 512) throws -> Image {
         try run("blades", width: size, height: size) { encoder, _ in
@@ -101,7 +224,7 @@ nonisolated enum GroundPainter {
         var light = [Float](repeating: 1, count: width * height)
         for tree in trees {
             let tall = tree.heightMeters ?? TreeScatter.usualHeightMeters
-            let radius = TreeScatter.crownMeters(height: tall) / 2 * 0.85
+            let radius = (tree.crownMeters ?? TreeScatter.crownMeters(height: tall)) / 2 * 0.85
             let base = tree.position - SIMD2(Double(bounds.minX), Double(bounds.minY))
             let line = shadowSlope * tall
             let low = simd_min(base, base + line) - radius - 1, high = simd_max(base, base + line) + radius + 1
@@ -305,6 +428,54 @@ nonisolated enum GroundPainter {
         float2 inset = min(inPicture, s.bounds.zw - inPicture);
         color = mix(s.distantRough.rgb, color, smoothstep(2.0, 30.0, min(inset.x, inset.y)));
         out[at.y * s.width + at.x] = encode(color);
+    }
+
+    struct SurfaceSetup {
+        float4 bounds; float4 course; uint width; uint height; uint areaCount; uint unused;
+    };
+
+    static float2 areaDistance(float2 meters, Area area, const device float4 *edges, thread bool &inside) {
+        float best = INFINITY;
+        inside = false;
+        for (uint j = area.first; j < area.first + area.count; j++) {
+            float2 a = edges[j].xy, b = edges[j].zw, line = b - a, to = meters - a;
+            float2 off = to - line * saturate(dot(to, line) / max(dot(line, line), 1e-9));
+            best = min(best, dot(off, off));
+            if ((a.y > meters.y) != (b.y > meters.y)
+                && meters.x < line.x * (meters.y - a.y) / line.y + a.x) inside = !inside;
+        }
+        return float2(sqrt(best), inside ? 1.0 : 0.0);
+    }
+
+    kernel void surfaces(device uchar4 *out [[buffer(0)]],
+                         constant SurfaceSetup &s [[buffer(1)]],
+                         const device Area *areas [[buffer(2)]],
+                         const device float4 *edges [[buffer(3)]],
+                         uint2 at [[thread_position_in_grid]]) {
+        float2 inPicture = (float2(at) + 0.5) / float2(s.width, s.height) * s.bounds.zw;
+        float2 meters = s.bounds.xy + inPicture;
+        float away[5] = { 99, 99, 99, 99, 99 };
+        bool hit[5] = { false, false, false, false, false };
+        for (uint i = 0; i < s.areaCount; i++) {
+            Area area = areas[i];
+            if (any(meters < area.bounds.xy - 2.0) || any(meters > area.bounds.zw + 2.0)) continue;
+            bool inside = false;
+            float gap = areaDistance(meters, area, edges, inside).x;
+            away[area.kind] = min(away[area.kind], gap);
+            if (inside) hit[area.kind] = true;
+        }
+        bool fairway = hit[0], green = hit[1], tee = hit[2], bunker = hit[3], water = hit[4];
+        float fairwayWeight = (fairway || tee) ? 1.0 : saturate(1.0 - away[0] / 1.5);
+        float collar = min(away[0], away[1]);
+        float firstCut = (!fairway && !tee && !green && !bunker && !water && collar < 1.5) ? 1.0 : 0.0;
+        float painted = (green || bunker || water) ? 1.0 : 0.0;
+        float stripe = fairway ? saturate(away[0] / 1.5) : 0.0;
+        out[at.y * s.width + at.x] = uchar4(
+            uchar(fairwayWeight * 255.0 + 0.5),
+            uchar(firstCut * 255.0 + 0.5),
+            uchar(painted * 255.0 + 0.5),
+            uchar(stripe * 255.0 + 0.5)
+        );
     }
 
     // Value noise that repeats after `cells`.

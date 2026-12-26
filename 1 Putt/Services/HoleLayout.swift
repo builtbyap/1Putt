@@ -4,13 +4,19 @@ import simd
 
 /// Where the ball is lying.
 nonisolated enum Lie: String, Sendable {
-    case tee, fairway, rough, bunker, green, water
+    case tee, fairway, firstCut, rough, bunker, green, water
 
-    var title: String { rawValue.capitalized }
+    var title: String {
+        switch self {
+        case .firstCut: return "Rough (first cut)"
+        default: return rawValue.capitalized
+        }
+    }
 
     /// Multiplier applied to the ball speed of a shot played from this lie.
     var ballSpeedFactor: Double {
         switch self {
+        case .firstCut: return Self.firstCutSpeedFactor
         case .rough: return Self.roughSpeedFactor
         case .bunker: return Self.bunkerSpeedFactor
         default: return 1
@@ -22,14 +28,20 @@ nonisolated enum Lie: String, Sendable {
         switch self {
         case .fairway, .tee: return 1.0
         case .green: return 0.8
+        case .firstCut: return 0.7
         case .rough: return 0.4
         case .bunker: return 0.05
         case .water: return 0
         }
     }
 
+    static let firstCutSpeedFactor = 0.96
     static let roughSpeedFactor = 0.92
     static let bunkerSpeedFactor = 0.85
+}
+
+extension HoleLayout {
+    static let cutBandMeters = 1.5
 }
 
 /// A hole converted from its yard frame (tee at origin, +y toward the green) to the 3D
@@ -57,6 +69,8 @@ nonisolated struct HoleLayout: Sendable {
         var position: Point
         /// Nil when only the position is known.
         var heightMeters: Double?
+        /// Crown width, once the tree's kind is known. Nil uses the usual pine crown.
+        var crownMeters: Double? = nil
     }
 
     let tee: Point
@@ -100,16 +114,94 @@ nonisolated struct HoleLayout: Sendable {
         CGPoint(x: point.x / metersPerYard, y: -point.y / metersPerYard)
     }
 
-    /// Hazards win over the grass they are drawn on; anything unmapped plays as rough.
+    /// Hazards win over the grass they are drawn on. Fairway follows the paint-map weight,
+    /// and the 1.5 m collar outside a fairway or green is first cut.
     func lie(at point: Point) -> Lie {
         let location = CGPoint(x: point.x, y: point.y)
         let order: [(Feature.Kind, Lie)] = [
-            (.water, .water), (.bunker, .bunker), (.green, .green), (.tee, .tee), (.fairway, .fairway)
+            (.water, .water), (.bunker, .bunker), (.green, .green), (.tee, .tee)
         ]
         for (kind, lie) in order where areas.contains(where: { $0.kind == kind && $0.contains(location) }) {
             return lie
         }
+        if fairwayWeight(at: point) > 0.5 { return .fairway }
+        if firstCutWeight(at: point) > 0.5 { return .firstCut }
         return .rough
+    }
+
+    /// 1 on the fairway and the tee, falling to 0 over 1.5 m outside the fairway.
+    func fairwayWeight(at point: Point) -> Double {
+        let location = CGPoint(x: point.x, y: point.y)
+        if areas.contains(where: { ($0.kind == .fairway || $0.kind == .tee) && $0.contains(location) }) {
+            return 1
+        }
+        let away = distance(location, to: [.fairway])
+        return max(0, 1 - away / Self.cutBandMeters)
+    }
+
+    /// 1 in the 1.5 m collar just outside a fairway or green, and 0 on those surfaces.
+    func firstCutWeight(at point: Point) -> Double {
+        let location = CGPoint(x: point.x, y: point.y)
+        let blocked: [Feature.Kind] = [.fairway, .tee, .green, .bunker, .water]
+        if areas.contains(where: { blocked.contains($0.kind) && $0.contains(location) }) { return 0 }
+        let away = min(distance(location, to: [.fairway]), distance(location, to: [.green]))
+        return away < Self.cutBandMeters ? 1 : 0
+    }
+
+    /// How far inside the fairway, from 0 at the edge to 1 once 1.5 m in. Tees stay at 0 so they are unstriped.
+    func stripeFade(at point: Point) -> Double {
+        let location = CGPoint(x: point.x, y: point.y)
+        guard areas.contains(where: { $0.kind == .fairway && $0.contains(location) }) else { return 0 }
+        return min(1, distanceToEdge(location, kinds: [.fairway]) / Self.cutBandMeters)
+    }
+
+    /// Tee, the fairway's middle, then the pin. Stripes follow the nearest segment, so a dogleg turns.
+    func mowingLine() -> [Point] {
+        var line = [tee]
+        for center in fairwayCenterline(carryYards: 400) {
+            let point = Self.world(center)
+            if simd_distance(line[line.count - 1], point) > 1 { line.append(point) }
+        }
+        if simd_distance(line[line.count - 1], pin) > 1 { line.append(pin) }
+        return line
+    }
+
+    /// Direction of the nearest segment of `mowingLine`, in world x/z.
+    func mowingDirection(at point: Point) -> Point {
+        let line = mowingLine()
+        guard line.count >= 2 else {
+            let delta = pin - tee
+            let length = simd_length(delta)
+            return length > 1e-6 ? delta / length : Point(0, -1)
+        }
+        var best = Double.infinity
+        var direction = line[1] - line[0]
+        for index in 0..<(line.count - 1) {
+            let a = line[index], b = line[index + 1]
+            let gap = CourseGeometry.distance(
+                CGPoint(x: point.x, y: point.y),
+                toSegment: CGPoint(x: a.x, y: a.y),
+                CGPoint(x: b.x, y: b.y)
+            )
+            if gap < best {
+                best = gap
+                direction = b - a
+            }
+        }
+        let length = simd_length(direction)
+        return length > 1e-6 ? direction / length : Point(0, -1)
+    }
+
+    private func distance(_ location: CGPoint, to kinds: [Feature.Kind]) -> Double {
+        var best = Double.infinity
+        for area in areas where kinds.contains(area.kind) {
+            best = min(best, CourseGeometry.distance(location, toPolygon: area.polygon))
+        }
+        return best
+    }
+
+    private func distanceToEdge(_ location: CGPoint, kinds: [Feature.Kind]) -> Double {
+        distance(location, to: kinds)
     }
 
     func isOutOfBounds(_ point: Point) -> Bool {

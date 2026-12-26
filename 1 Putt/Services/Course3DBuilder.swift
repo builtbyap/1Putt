@@ -8,10 +8,23 @@ import simd
 final class Course3D {
     let root = Entity()
     let forest: PineForest
+    let tufts: RoughTufts
+    var ground: ModelEntity?
+    var groundMaterial: ShaderGraphMaterial?
+    var greenSurface: GreenSurface?
 
-    init(forest: PineForest) {
+    init(forest: PineForest, tufts: RoughTufts) {
         self.forest = forest
+        self.tufts = tufts
         root.addChild(forest.root)
+        root.addChild(tufts.root)
+    }
+
+    func setPaintMapDebug(_ on: Bool) {
+        guard var material = groundMaterial, let ground else { return }
+        try? material.setParameter(name: "debugPaint", value: .float(on ? 1 : 0))
+        groundMaterial = material
+        ground.model?.materials = [material]
     }
 }
 
@@ -36,15 +49,22 @@ final class Course3DBuilder {
         var innerRing: MeshDescriptor?
         var outerRing: MeshDescriptor?
         var picture: CGImage?
+        var paint: GroundPainter.Image?
+        var direction: GroundPainter.Image?
+        var greenMask: GroundPainter.Image?
         var trees: [HoleLayout.Tree] = []
     }
 
     private let courseID: String
+    private let latitude: Double?
+    private let longitude: Double?
     private var cache: [Int: Course3D] = [:]
     private var building: [Int: Task<Course3D, Error>] = [:]
 
-    init(courseID: String) {
+    init(courseID: String, latitude: Double? = nil, longitude: Double? = nil) {
         self.courseID = courseID
+        self.latitude = latitude
+        self.longitude = longitude
     }
 
     func course(for hole: Hole) async throws -> Course3D {
@@ -67,14 +87,29 @@ final class Course3DBuilder {
         let seed = "\(courseID)#\(hole.number)"
         let layout = HoleLayout(hole: hole)
         let terrain = BunkerTerrain(layout: layout)
+        let latitude = latitude, longitude = longitude
         let parts = try await Task.detached(priority: .userInitiated) {
-            try Self.parts(layout: layout, seed: seed, terrain: terrain)
+            try Self.parts(layout: layout, seed: seed, terrain: terrain, latitude: latitude, longitude: longitude)
         }.value
 
-        let course = Course3D(forest: try await PineForest(trees: parts.trees, seed: seed, terrain: terrain))
+        let course = Course3D(
+            forest: try await PineForest(
+                trees: parts.trees, seed: seed, terrain: terrain, latitude: latitude, longitude: longitude
+            ),
+            tufts: RoughTufts(paint: parts.paint ?? GroundPainter.Image(pixels: [], width: 0, height: 0), bounds: parts.bounds, terrain: terrain)
+        )
         let root = course.root
-        if let ground = parts.ground, let picture = parts.picture {
-            root.addChild(try await model(ground, GroundMaterial.make(picture: picture, size: parts.bounds.size)))
+        let paintImage = parts.paint.flatMap { CGImage.rgbaKeepingAlpha($0.pixels, width: $0.width, height: $0.height) }
+        let directionImage = parts.direction.flatMap { CGImage.rgba($0.pixels, width: $0.width, height: $0.height) }
+        let greenMask = parts.greenMask.flatMap { CGImage.rgbaKeepingAlpha($0.pixels, width: $0.width, height: $0.height) }
+        if let ground = parts.ground, let picture = parts.picture, let paintImage, let directionImage {
+            let material = try await GroundMaterial.make(
+                picture: picture, paint: paintImage, direction: directionImage, bounds: parts.bounds, greenMask: greenMask
+            )
+            let entity = try await model(ground, material)
+            course.ground = entity
+            course.groundMaterial = material as? ShaderGraphMaterial
+            root.addChild(entity)
         }
         if let surround = parts.surround {
             let hex = GroundPainter.distantRough
@@ -84,11 +119,26 @@ final class Course3DBuilder {
             root.addChild(try await model(surround, matte(rough)))
         }
         if let water = parts.water { root.addChild(try await model(water, waterMaterial())) }
-        for bunker in try await BunkerModel.entities(for: terrain) { root.addChild(bunker) }
-        for (ring, color) in [(parts.innerRing, UIColor.white), (parts.outerRing, UIColor.systemYellow)] {
+        if let picture = parts.picture, let paintImage, let directionImage {
+            for bunker in try await BunkerModel.entities(
+                for: terrain, picture: picture, paint: paintImage, direction: directionImage, bounds: parts.bounds
+            ) { root.addChild(bunker) }
+        } else {
+            for bunker in try await BunkerModel.entities(for: terrain) { root.addChild(bunker) }
+        }
+        if let green = try await GreenModel.entity(for: layout, terrain: terrain) {
+            course.greenSurface = green.1
+            root.addChild(green.0)
+        }
+        let rings = [
+            (Self.ring(PuttingRules.innerRadiusMeters, layout: layout, terrain: terrain, green: course.greenSurface), UIColor.white),
+            (Self.ring(PuttingRules.outerRadiusMeters, layout: layout, terrain: terrain, green: course.greenSurface), UIColor.systemYellow)
+        ]
+        for (ring, color) in rings {
             if let ring { root.addChild(try await model(ring, UnlitMaterial(color: color))) }
         }
-        root.addChild(flagstick(at: layout.pin, terrain: terrain))
+        root.addChild(flagstick(at: layout.pin, terrain: terrain, green: course.greenSurface))
+        for tee in try await TeeBoxModel.entities(for: layout, terrain: terrain) { root.addChild(tee) }
         for marker in teeMarkers(layout, terrain: terrain) { root.addChild(marker) }
         return course
     }
@@ -120,10 +170,11 @@ final class Course3DBuilder {
 
     // MARK: - Props
 
-    private func flagstick(at pin: HoleLayout.Point, terrain: TerrainProvider) -> Entity {
+    private func flagstick(at pin: HoleLayout.Point, terrain: TerrainProvider, green: GreenSurface?) -> Entity {
         let root = Entity()
         let height: Float = 2.1
-        let ground = terrain.height(atX: Float(pin.x), z: Float(pin.y))
+        let ground = green?.height(atX: Float(pin.x), z: Float(pin.y))
+            ?? terrain.height(atX: Float(pin.x), z: Float(pin.y))
         root.position = SIMD3(Float(pin.x), ground, Float(pin.y))
 
         let pole = ModelEntity(mesh: .generateCylinder(height: height, radius: 0.015), materials: [matte(.white)])
@@ -149,14 +200,17 @@ final class Course3DBuilder {
                 materials: [matte(UIColor(red: 0.12, green: 0.30, blue: 0.75, alpha: 1))]
             )
             let x = Float(layout.tee.x + offset), z = Float(layout.tee.y)
-            marker.position = SIMD3(x, terrain.height(atX: x, z: z) + 0.08, z)
+            let pad = TeeBoxShape.standingOffset(at: HoleLayout.Point(Double(x), Double(z)), boxes: TeeBoxShape.boxes(for: layout))
+            marker.position = SIMD3(x, terrain.height(atX: x, z: z) + pad + 0.08, z)
             return marker
         }
     }
 
     // MARK: - Vertex data
 
-    private nonisolated static func parts(layout: HoleLayout, seed: String, terrain: BunkerTerrain) throws -> Parts {
+    private nonisolated static func parts(
+        layout: HoleLayout, seed: String, terrain: BunkerTerrain, latitude: Double?, longitude: Double?
+    ) throws -> Parts {
         // Whole ground cells, so the picture covers the mesh exactly.
         let padded = layout.holeBounds.insetBy(dx: -groundPadding, dy: -groundPadding)
         let bounds = CGRect(
@@ -174,12 +228,22 @@ final class Course3DBuilder {
             water.addPolygon(area.polygon, height: waterHeight, terrain: FlatTerrain())
         }
         result.water = water.descriptor(named: "water")
-        result.innerRing = ring(PuttingRules.innerRadiusMeters, layout: layout, terrain: terrain)
-        result.outerRing = ring(PuttingRules.outerRadiusMeters, layout: layout, terrain: terrain)
-        result.trees = TreeScatter.trees(layout: layout, bounds: bounds, seed: seed)
+        result.trees = TreeScatter.trees(layout: layout, bounds: bounds, seed: seed).enumerated().map { index, tree in
+            let height = tree.heightMeters ?? TreeScatter.usualHeightMeters
+            let kind = CourseTrees.kind(index: index, seed: seed, latitude: latitude, longitude: longitude)
+            return HoleLayout.Tree(
+                position: tree.position, heightMeters: height,
+                crownMeters: CourseTrees.crownMeters(kind: kind, height: height)
+            )
+        }
 
         let image = try GroundPainter.paint(layout: layout, trees: result.trees, terrain: terrain, bounds: bounds)
         result.picture = CGImage.rgba(image.pixels, width: image.width, height: image.height)
+        result.paint = try GroundPainter.surfaces(layout: layout, bounds: bounds, course: layout.holeBounds)
+        if let paint = result.paint {
+            result.direction = GroundPainter.directions(layout: layout, bounds: bounds, width: paint.width, height: paint.height)
+            result.greenMask = GroundPainter.greenMask(layout: layout, bounds: bounds, width: paint.width, height: paint.height)
+        }
         return result
     }
 
@@ -254,7 +318,9 @@ final class Course3DBuilder {
     }
 
     /// A flat ring around the pin, drawn only where it lies on the green.
-    private nonisolated static func ring(_ radius: Double, layout: HoleLayout, terrain: TerrainProvider) -> MeshDescriptor? {
+    private nonisolated static func ring(
+        _ radius: Double, layout: HoleLayout, terrain: TerrainProvider, green: GreenSurface?
+    ) -> MeshDescriptor? {
         var mesh = MeshData()
         let segments = 96
         let halfWidth = 0.05
@@ -267,7 +333,8 @@ final class Course3DBuilder {
             for (angle, distance) in [(start, radius - halfWidth), (start, radius + halfWidth), (end, radius - halfWidth), (end, radius + halfWidth)] {
                 let point = layout.pin + SIMD2(cos(angle), sin(angle)) * distance
                 let x = Float(point.x), z = Float(point.y)
-                mesh.addVertex(SIMD3(x, terrain.height(atX: x, z: z) + ringHeight, z), normal: SIMD3(0, 1, 0))
+                let surface = green?.height(atX: x, z: z) ?? terrain.height(atX: x, z: z)
+                mesh.addVertex(SIMD3(x, surface + ringHeight, z), normal: SIMD3(0, 1, 0))
             }
             mesh.indices += [first + 1, first, first + 3, first, first + 2, first + 3]
         }
@@ -317,6 +384,17 @@ nonisolated extension CGImage {
         return CGImage(
             width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
             space: space, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+            provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
+        )
+    }
+
+    /// Same pixels, with the fourth byte kept so the paint map's stripe fade survives.
+    static func rgbaKeepingAlpha(_ pixels: [UInt8], width: Int, height: Int) -> CGImage? {
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData),
+              let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        return CGImage(
+            width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+            space: space, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
             provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
         )
     }

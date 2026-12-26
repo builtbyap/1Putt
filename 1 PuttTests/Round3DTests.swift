@@ -121,6 +121,11 @@ final class Round3DTests: XCTestCase {
         XCTAssertEqual(layout.lie(at: at(10, 205)), .bunker, "Bunker wins over the fairway around it")
         XCTAssertEqual(layout.lie(at: at(0, 300)), .green)
         XCTAssertEqual(layout.lie(at: at(30, 100)), .rough)
+        XCTAssertEqual(layout.lie(at: at(21, 100)), .firstCut)
+        XCTAssertEqual(Lie.firstCut.ballSpeedFactor, 0.96, accuracy: 1e-9)
+        XCTAssertEqual(Lie.firstCut.rollFactor, 0.7, accuracy: 1e-9)
+        XCTAssertEqual(Lie.rough.rollFactor, 0.4, accuracy: 1e-9)
+        XCTAssertEqual(Lie.fairway.rollFactor, 1.0, accuracy: 1e-9)
     }
 
     func testOutOfBounds() {

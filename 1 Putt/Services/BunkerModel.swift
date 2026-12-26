@@ -3,7 +3,7 @@ import Foundation
 import RealityKit
 import simd
 
-/// The sand outline of `Bunker.usdz`, measured from its texture. Angles start at -pi and run
+/// The sand outline of the bunker model, measured from its texture. Angles start at -pi and run
 /// around the sand, in the model's own meters.
 nonisolated enum BunkerShape {
     static let sandCenter = SIMD2<Double>(-0.0079, -0.6433)
@@ -98,64 +98,52 @@ final class BunkerModel {
         var positions: [SIMD3<Float>]
         var uvs: [SIMD2<Float>]
         var indices: [UInt32]
-        var materials: [any Material]
+        var color: CGImage
+        var normal: CGImage
     }
 
     private static var source: Source?
 
     static func entities(for terrain: BunkerTerrain) async throws -> [Entity] {
+        try await entities(for: terrain, material: try await BunkerSurface.plain(color: try load().color))
+    }
+
+    static func entities(
+        for terrain: BunkerTerrain, picture: CGImage, paint: CGImage, direction: CGImage, bounds: CGRect
+    ) async throws -> [Entity] {
         guard !terrain.bunkers.isEmpty else { return [] }
-        let source = try await load()
+        let source = try load()
+        let material = try await BunkerSurface.material(
+            picture: picture, paint: paint, direction: direction, bounds: bounds,
+            bunkerColor: source.color, bunkerNormal: source.normal
+        )
+        return try await entities(for: terrain, material: material)
+    }
+
+    private static func entities(for terrain: BunkerTerrain, material: any Material) async throws -> [Entity] {
+        guard !terrain.bunkers.isEmpty else { return [] }
+        let source = try load()
         var drawn: [Entity] = []
         drawn.reserveCapacity(terrain.bunkers.count)
         for bunker in terrain.bunkers {
             let descriptor = warped(source, bunker: bunker, terrain: terrain)
             let mesh = try await MeshResource(from: [descriptor])
-            let entity = ModelEntity(mesh: mesh, materials: source.materials)
+            let entity = ModelEntity(mesh: mesh, materials: [material])
             drawn.append(entity)
         }
         return drawn
     }
 
-    private static func load() async throws -> Source {
+    private static func load() throws -> Source {
         if let source { return source }
-        let root = try await Entity(named: "Bunker", in: .main)
-        guard let model = firstModel(in: root), let mesh = model.model?.mesh else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
-        var positions: [SIMD3<Float>] = []
-        var uvs: [SIMD2<Float>] = []
-        var indices: [UInt32] = []
-        let toRoot = model.transformMatrix(relativeTo: root)
-        for modelPart in mesh.contents.models {
-            for part in modelPart.parts {
-                let base = UInt32(positions.count)
-                let partUVs = part.textureCoordinates.map { Array($0) } ?? []
-                for (index, position) in part.positions.enumerated() {
-                    let world = toRoot * SIMD4(position.x, position.y, position.z, 1)
-                    positions.append(SIMD3(world.x, world.y, world.z))
-                    uvs.append(index < partUVs.count ? partUVs[index] : .zero)
-                }
-                if let triangles = part.triangleIndices {
-                    indices.append(contentsOf: triangles.map { base + $0 })
-                }
-            }
-        }
-        guard !positions.isEmpty, !indices.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        let model = try GLBAsset.load("bunker_1")
+        guard model.images.count >= 2 else { throw CocoaError(.fileReadCorruptFile) }
         let loaded = Source(
-            positions: positions, uvs: uvs, indices: indices,
-            materials: model.model?.materials ?? []
+            positions: model.positions, uvs: model.uvs, indices: model.indices,
+            color: model.images[0], normal: model.images[1]
         )
         source = loaded
         return loaded
-    }
-
-    private static func firstModel(in entity: Entity) -> ModelEntity? {
-        if let model = entity as? ModelEntity, model.model != nil { return model }
-        for child in entity.children {
-            if let model = firstModel(in: child) { return model }
-        }
-        return nil
     }
 
     private static func warped(_ source: Source, bunker: BunkerTerrain.Bunker, terrain: BunkerTerrain) -> MeshDescriptor {

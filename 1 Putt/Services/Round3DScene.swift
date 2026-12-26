@@ -41,6 +41,12 @@ final class Round3DScene: ObservableObject {
     private let pinDot: ModelEntity
     private var course: Course3D?
     private var loadedHole: Int?
+    /// Tufts on screen, for the debug overlay.
+    @Published private(set) var tuftCount = 0
+    /// Flat paint-map colors, for checking the fairway against the mapping.
+    @Published var showsPaintMap = false {
+        didSet { course?.setPaintMapDebug(showsPaintMap) }
+    }
 
     private var shot = Shot.intro
     private var pose = Pose(eye: SIMD3(0, 30, 30), target: .zero)
@@ -50,7 +56,8 @@ final class Round3DScene: ObservableObject {
 
     init(model: Round3DViewModel) {
         self.model = model
-        builder = Course3DBuilder(courseID: model.course.osmId)
+        let place = CourseTrees.coordinate(of: model.course)
+        builder = Course3DBuilder(courseID: model.course.osmId, latitude: place?.latitude, longitude: place?.longitude)
         environment = Self.sky()
 
         camera.camera.fieldOfViewInDegrees = Self.fieldOfView
@@ -112,6 +119,15 @@ final class Round3DScene: ObservableObject {
         moveCamera(step)
         placeAim()
         course?.forest.update(eye: pose.eye, subject: ball.position, overhead: shot == .overhead)
+        let resting = model.phase != .flying
+        course?.tufts.update(
+            ball: ball.position,
+            camera: pose.eye,
+            resting: resting,
+            inRough: model.lie == .rough
+        )
+        let count = course?.tufts.shownCount ?? 0
+        if count != tuftCount { tuftCount = count }
     }
 
     // MARK: - Course
@@ -133,6 +149,7 @@ final class Round3DScene: ObservableObject {
                 guard let self, self.loadedHole == hole.number else { return }
                 self.root.addChild(course.root)
                 self.course = course
+                course.setPaintMapDebug(self.showsPaintMap)
             } catch {
                 print("Couldn't build hole \(hole.number): \(error)")
             }
@@ -144,11 +161,19 @@ final class Round3DScene: ObservableObject {
     // MARK: - Placement
 
     private func ground(_ point: HoleLayout.Point) -> SIMD3<Double> {
-        SIMD3(point.x, Double(model.terrain.height(atX: Float(point.x), z: Float(point.y))), point.y)
+        if let green = course?.greenSurface?.height(atX: Float(point.x), z: Float(point.y)) {
+            return SIMD3(point.x, Double(green), point.y)
+        }
+        let pad = TeeBoxShape.standingOffset(at: point, boxes: TeeBoxShape.boxes(for: model.layout))
+        let height = Double(model.terrain.height(atX: Float(point.x), z: Float(point.y)) + pad)
+        return SIMD3(point.x, height, point.y)
     }
 
     private func placeBall(_ position: SIMD3<Double>) {
         var place = SIMD3<Float>(position)
+        if let green = course?.greenSurface?.height(atX: place.x, z: place.z), place.y < green {
+            place.y = green
+        }
         let radius = Float(BallFlightSimulator.ballRadius)
         let size = max(1, simd_distance(place, pose.eye) * Self.ballApparentSize / radius)
         place.y += radius * size
@@ -232,7 +257,11 @@ final class Round3DScene: ObservableObject {
         case .address: return .address
         case .flying:
             guard let flight = model.flight else { return .address }
-            return clock < flight.landingTime ? .follow : .landing
+            if clock < flight.landingTime { return .follow }
+            // Stay with the ball while it is still hopping, then cut to the roll.
+            let place = flight.position(at: clock)
+            let ground = Double(model.terrain.height(atX: Float(place.x), z: Float(place.z)))
+            return place.y > ground + 0.12 ? .follow : .landing
         case .result:
             return (model.lastOutcome?.putts ?? 0) > 0 ? .green : .landing
         case .holeSummary, .scorecard: return .green

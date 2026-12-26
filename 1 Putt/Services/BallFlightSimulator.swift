@@ -80,6 +80,13 @@ nonisolated enum BallFlightSimulator {
     static let toppedDeceleration = 5.0
     static let toppedMaxRoll = 40.0
 
+    /// Fairway grass returns this share of the speed into the ground, and keeps this share along it.
+    static let fairwayRestitution = 0.42
+    static let fairwaySpeedRetain = 0.72
+    /// A rebound slower than this, in m/s, stays down and rolls. About a 6 cm hop.
+    static let bounceRollSpeed = 1.1
+    static let maxBounces = 5
+
     /// A ball played from a bunker clears the sand face until it is this far above its lie.
     static let bunkerEscapeMeters = 2.5
     /// Sand steeper than this lets the ball trickle down to the floor.
@@ -124,6 +131,16 @@ nonisolated enum BallFlightSimulator {
             path.append(TrajectoryPoint(time: time, position: SIMD3(point.x, ground(point.x, point.y), point.y)))
         }
         return path
+    }
+
+    /// Up from the ground at this point. Flat ground returns straight up.
+    private static func groundNormal(
+        atX x: Double, z: Double, ground: (Double, Double) -> Double
+    ) -> SIMD3<Double> {
+        let reach = 0.3
+        let slopeX = (ground(x + reach, z) - ground(x - reach, z)) / (2 * reach)
+        let slopeZ = (ground(x, z + reach) - ground(x, z - reach)) / (2 * reach)
+        return simd_normalize(SIMD3(-slopeX, 1, -slopeZ))
     }
 
     /// `aimHeading` is in radians: 0 points at -z, positive turns right.
@@ -201,17 +218,62 @@ nonisolated enum BallFlightSimulator {
         let landingTime = time
         points.append(TrajectoryPoint(time: time, position: landing))
         let carry = simd_length(SIMD2(landing.x - start.x, landing.z - start.z))
-        let flat = SIMD2(velocity.x, velocity.z)
-        let flatSpeed = simd_length(flat)
-        let descent = atan2(-velocity.y, flatSpeed) * 180 / .pi
+        let landingFlat = SIMD2(velocity.x, velocity.z)
+        let landingSpeed = simd_length(landingFlat)
+        let descent = atan2(-velocity.y, landingSpeed) * 180 / .pi
+
+        // Fairway and tee grass send the ball back up. It bounces until the hop is small,
+        // then the roll below takes over. Other surfaces check on the first landing.
+        let landingLie = lieAt(SIMD2(landing.x, landing.z))
+        if carry >= 1, landingLie == .fairway || landingLie == .tee {
+            var bounces = 0
+            while bounces < maxBounces, time < landingTime + 8 {
+                let lie = lieAt(SIMD2(position.x, position.z))
+                guard lie == .fairway || lie == .tee else { break }
+                let normal = groundNormal(atX: position.x, z: position.z, ground: ground)
+                let closing = simd_dot(velocity, normal)
+                guard closing < -0.4 else { break }
+                let intoGround = normal * closing
+                let alongGround = velocity - intoGround
+                let bounced = alongGround * fairwaySpeedRetain - intoGround * fairwayRestitution
+                guard simd_dot(bounced, normal) > bounceRollSpeed else { break }
+                velocity = bounced
+                position.y = ground(position.x, position.z) + 0.002
+                bounces += 1
+
+                var landedAgain = false
+                while time < landingTime + 8 {
+                    let middle = velocity + acceleration(velocity) * (timeStep / 2)
+                    let next = position + middle * timeStep
+                    velocity += acceleration(middle) * timeStep
+                    let clearance = next.y - ground(next.x, next.z)
+                    if clearance <= 0 {
+                        let before = position.y - ground(position.x, position.z)
+                        let fraction = before > 0 ? before / (before - clearance) : 0
+                        position += (next - position) * fraction
+                        position.y = ground(position.x, position.z)
+                        time += timeStep * fraction
+                        points.append(TrajectoryPoint(time: time, position: position))
+                        landedAgain = true
+                        break
+                    }
+                    position = next
+                    time += timeStep
+                    points.append(TrajectoryPoint(time: time, position: position))
+                }
+                if !landedAgain { break }
+            }
+        }
 
         // The roll budget is spent faster on slow surfaces, so a ball that runs from
         // fairway into a bunker or water stops there.
+        let flat = SIMD2(velocity.x, velocity.z)
+        let flatSpeed = simd_length(flat)
         let direction = flatSpeed > 1e-6 ? flat / flatSpeed : forward
         var budget = carry < 1
-            ? min(flatSpeed * flatSpeed / (2 * toppedDeceleration), toppedMaxRoll)
+            ? min(landingSpeed * landingSpeed / (2 * toppedDeceleration), toppedMaxRoll)
             : rollMeters(carryMeters: carry, descentDeg: descent)
-        var ground2D = SIMD2(landing.x, landing.z)
+        var ground2D = SIMD2(position.x, position.z)
         var rolled = 0.0
         let step = 0.1
         var path: [(distance: Double, point: SIMD2<Double>)] = []
@@ -226,20 +288,21 @@ nonisolated enum BallFlightSimulator {
             if distance < step { break }
         }
 
+        let rollStart = points.last?.time ?? landingTime
         if rolled > 0 {
-            // Constant deceleration from a share of the landing speed.
+            // Constant deceleration from a share of the speed when the roll starts.
             let rollTime = min(max(2 * rolled / max(flatSpeed * 0.5, 0.5), 0.3), 6)
             for item in path {
                 let progress = 1 - (max(0, 1 - item.distance / rolled)).squareRoot()
                 points.append(TrajectoryPoint(
-                    time: landingTime + rollTime * progress,
+                    time: rollStart + rollTime * progress,
                     position: SIMD3(item.point.x, ground(item.point.x, item.point.y), item.point.y)
                 ))
             }
         }
 
         if lieAt(ground2D) == .bunker {
-            points += settle(from: ground2D, time: points.last?.time ?? landingTime, ground: ground, lieAt: lieAt)
+            points += settle(from: ground2D, time: points.last?.time ?? rollStart, ground: ground, lieAt: lieAt)
         }
 
         let rest = points.last?.position ?? landing

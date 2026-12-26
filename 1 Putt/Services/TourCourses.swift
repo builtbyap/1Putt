@@ -54,8 +54,12 @@ nonisolated enum TourCourses {
     static func course(osmId: String) -> Course? {
         guard let listing = listing(osmId: osmId),
               let url = Bundle.main.url(forResource: listing.file, withExtension: "course"),
-              let packed = try? Data(contentsOf: url) else { return nil }
-        return try? unpack(packed)
+              let packed = try? Data(contentsOf: url),
+              var course = try? unpack(packed) else { return nil }
+        // The packed holes don't carry the course's place. The listing does.
+        course.latitude = listing.latitude
+        course.longitude = listing.longitude
+        return course
     }
 
     static func unpack(_ packed: Data) throws -> Course {

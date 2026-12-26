@@ -34,7 +34,12 @@ struct Round3DView: View {
             .simultaneousGesture(pinch)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { scene.viewSize = $0 }
 
-            Round3DHUD(model: model) { dismiss() }
+            Round3DHUD(
+                model: model,
+                tuftCount: scene.tuftCount,
+                showsPaintMap: scene.showsPaintMap,
+                togglePaintMap: { scene.showsPaintMap.toggle() }
+            ) { dismiss() }
         }
         .background(Color(red: 0.45, green: 0.68, blue: 0.92))
         .statusBarHidden()

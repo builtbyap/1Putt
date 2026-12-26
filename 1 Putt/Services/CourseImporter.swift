@@ -92,6 +92,14 @@ enum CourseImporter {
             if cached.hasCanopyTrees == nil, let updated = try? await importCourse(summary, useCache: false) {
                 return updated
             }
+            // Saved before the course kept its place: fill it in from the search result.
+            if cached.latitude == nil, summary.latitude != 0 || summary.longitude != 0 {
+                var placed = cached
+                placed.latitude = summary.latitude
+                placed.longitude = summary.longitude
+                try? save(placed)
+                return placed
+            }
             return cached
         }
         let query = OverpassClient.courseFeaturesQuery(osmType: summary.osmType, osmId: summary.osmNumericId)
@@ -164,6 +172,8 @@ enum CourseImporter {
         }
 
         var holes: [Hole] = []
+        var latitude: Double?
+        var longitude: Double?
         for way in holeWays {
             let line = CourseGeometry.teeFirst(latLons(from: way), greens: greens)
             guard line.count >= 2 else { continue }
@@ -172,6 +182,10 @@ enum CourseImporter {
             }
             let par = Int(way.tags?["par"] ?? "") ?? 0
             let tee = line[0]
+            if latitude == nil {
+                latitude = tee.lat
+                longitude = tee.lon
+            }
             let greenEnd = line[line.count - 1]
             let green = CourseGeometry.greenOrStandIn(forHoleEnd: greenEnd, greens: greens)
             let pinLatLon = green.map { CourseGeometry.pin(in: $0, pins: pins) } ?? greenEnd
@@ -218,7 +232,10 @@ enum CourseImporter {
 
         holes.sort { $0.number < $1.number }
         guard !holes.isEmpty else { throw CourseImportError.missingGeometry }
-        return Course(osmId: osmId, name: name, holes: holes, hasCanopyTrees: canopy != nil)
+        return Course(
+            osmId: osmId, name: name, holes: holes, hasCanopyTrees: canopy != nil,
+            latitude: latitude, longitude: longitude
+        )
     }
 
     /// Canopy trees near a hole, nearest first, leaving out crowns that hang over the mown

@@ -8,6 +8,9 @@ nonisolated struct Course: Codable, Equatable, Hashable, Identifiable {
     /// True when trees came from the canopy map, false when it couldn't be read, and nil for
     /// courses saved before the app looked.
     var hasCanopyTrees: Bool?
+    /// Where the course is, so its trees match the area. Nil on courses saved before this was kept.
+    var latitude: Double? = nil
+    var longitude: Double? = nil
 
     var id: String { osmId }
 }

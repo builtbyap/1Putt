@@ -170,6 +170,60 @@ final class CourseSceneryTests: XCTestCase {
         }
     }
 
+    func testPaintMapMarksRoughAndTheCutSurfaces() throws {
+        let hole = layout([
+            box(.fairway, -20, 40, 20, 250),
+            box(.green, -15, 285, 15, 315),
+            box(.tee, -8, -6, 8, 6),
+            box(.bunker, 30, 150, 44, 164),
+            box(.water, -50, 150, -36, 164)
+        ])
+        let bounds = CGRect(x: -128, y: -352, width: 256, height: 416)
+        let image = try GroundPainter.surfaces(layout: hole, bounds: bounds, course: hole.holeBounds)
+        let paint = RoughScatter.PaintMap(image: image, bounds: bounds)
+        func sample(_ x: Double, _ y: Double) -> (fairway: UInt8, firstCut: UInt8, painted: UInt8) {
+            let point = at(x, y)
+            return paint.sample(atX: Float(point.x), z: Float(point.y))
+        }
+        XCTAssertGreaterThan(sample(0, 120).fairway, 200)
+        XCTAssertGreaterThan(sample(0, 0).fairway, 200, "The tee uses the fairway weight")
+        XCTAssertGreaterThan(sample(0, 300).painted, 200)
+        XCTAssertGreaterThan(sample(37, 157).painted, 200)
+        XCTAssertGreaterThan(sample(-43, 157).painted, 200)
+        XCTAssertLessThan(sample(-40, 120).fairway, 20)
+        XCTAssertLessThan(sample(-40, 120).firstCut, 20)
+        let edge = at(20, 120)
+        XCTAssertGreaterThan(paint.sample(atX: Float(edge.x) + 0.4, z: Float(edge.y)).firstCut, 200)
+        XCTAssertFalse(paint.clearOfCuts(atX: Float(edge.x) + 0.4, z: Float(edge.y)))
+        XCTAssertTrue(paint.clearOfCuts(atX: Float(edge.x) + 2.5, z: Float(edge.y)))
+        XCTAssertEqual(hole.lie(at: at(21, 120)), .firstCut)
+    }
+
+    func testRoughTuftsStayPutAndRespectTheCap() throws {
+        let hole = layout([box(.fairway, -20, 40, 20, 250), box(.green, -15, 285, 15, 315)])
+        let bounds = CGRect(x: -128, y: -352, width: 256, height: 416)
+        let image = try GroundPainter.surfaces(layout: hole, bounds: bounds, course: hole.holeBounds)
+        let paint = RoughScatter.PaintMap(image: image, bounds: bounds)
+        let ball = SIMD2<Float>(Float(at(-40, 120).x), Float(at(-40, 120).y))
+        let first = RoughScatter.tufts(paint: paint, ball: ball, camera: ball)
+        let again = RoughScatter.tufts(paint: paint, ball: ball, camera: ball)
+        XCTAssertEqual(first, again)
+        XCTAssertFalse(first.isEmpty)
+        XCTAssertLessThanOrEqual(first.count, RoughScatter.cap)
+        for tuft in first {
+            XCTAssertTrue(paint.isRough(atX: tuft.x, z: tuft.z))
+            XCTAssertTrue(paint.clearOfCuts(atX: tuft.x, z: tuft.z))
+            XCTAssertTrue(RoughScatter.scaleRange.contains(tuft.scale))
+        }
+        let ring = RoughScatter.lieRing(around: ball)
+        XCTAssertTrue((3...5).contains(ring.count))
+        for tuft in ring {
+            let distance = simd_distance(SIMD2(tuft.x, tuft.z), ball)
+            XCTAssertGreaterThanOrEqual(distance, RoughScatter.lieRingInner - 0.001)
+            XCTAssertLessThanOrEqual(distance, RoughScatter.lieRingOuter + 0.001)
+        }
+    }
+
     func testTreesShadeTheGroundBesideThem() {
         let bounds = CGRect(x: 0, y: 0, width: 60, height: 60)
         let empty = BunkerTerrain(layout: layout([]))
@@ -235,7 +289,255 @@ final class CourseSceneryTests: XCTestCase {
         XCTAssertEqual(features.filter { $0.kind == .tree }.map(\.heightMeters), [21])
         XCTAssertTrue(features.allSatisfy { $0.kind != .woods })
         XCTAssertEqual(course.hasCanopyTrees, true)
+        XCTAssertEqual(course.latitude ?? 0, 40, accuracy: 0.001)
+        XCTAssertEqual(course.longitude ?? 0, -74, accuracy: 0.001)
         XCTAssertEqual(HoleLayout(hole: course.holes[0]).trees.first?.heightMeters, 21)
         XCTAssertEqual(try JSONDecoder().decode(Course.self, from: JSONEncoder().encode(course)), course)
+    }
+
+    func testTreesFollowTheCourseArea() {
+        XCTAssertEqual(CourseTrees.mix(latitude: 36.56496, longitude: -121.93932), [.montereyCypress, .montereyCypress, .loblollyPine])
+        XCTAssertEqual(CourseTrees.mix(latitude: 33.4998, longitude: -82.02391), [.loblollyPine, .loblollyPine, .liveOak])
+        XCTAssertEqual(CourseTrees.mix(latitude: 30.19711, longitude: -81.39325), [.sabalPalm, .sabalPalm, .liveOak, .loblollyPine])
+        XCTAssertEqual(CourseTrees.mix(latitude: 33.64012, longitude: -111.91505), [.sabalPalm])
+        XCTAssertEqual(CourseTrees.mix(latitude: 40.74939, longitude: -73.44546), [.sugarMaple])
+        XCTAssertEqual(CourseTrees.mix(latitude: 52.55848, longitude: -8.7744), [.sugarMaple])
+        XCTAssertEqual(CourseTrees.mix(latitude: 21.00474, longitude: -156.64083), [.sabalPalm])
+        XCTAssertEqual(CourseTrees.mix(latitude: 32.26116, longitude: -64.87317), [.sabalPalm])
+        XCTAssertTrue(CourseTrees.showsSpanishMoss(latitude: 32.12986, longitude: -80.80869))
+        XCTAssertFalse(CourseTrees.showsSpanishMoss(latitude: 33.4998, longitude: -82.02391))
+        let first = CourseTrees.kind(index: 4, seed: "pebble#1", latitude: 36.56, longitude: -121.94)
+        XCTAssertEqual(first, CourseTrees.kind(index: 4, seed: "pebble#1", latitude: 36.56, longitude: -121.94))
+        XCTAssertTrue(CourseTrees.mix(latitude: 36.56, longitude: -121.94).contains(first))
+        for listing in TourCourses.all {
+            XCTAssertFalse(CourseTrees.mix(latitude: listing.latitude, longitude: listing.longitude).isEmpty, listing.name)
+        }
+    }
+
+    func testBundledTreeModelsLoad() throws {
+        for kind in TreeKind.allCases {
+            let parts = try GLBAsset.loadParts(kind.resourceName)
+            XCTAssertGreaterThanOrEqual(parts.count, 2, kind.rawValue)
+            XCTAssertTrue(parts.contains { !$0.cutout }, kind.rawValue)
+            XCTAssertTrue(parts.contains { $0.cutout }, kind.rawValue)
+            XCTAssertGreaterThan(parts.map(\.positions.count).reduce(0, +), 500, kind.rawValue)
+            let leaves = try XCTUnwrap(parts.first { $0.cutout })
+            let middle = PineForest.thinned(leaves.indices, keepEvery: 3)
+            if PineForest.isCardMesh(leaves.indices) {
+                XCTAssertLessThan(middle.count, leaves.indices.count, kind.rawValue)
+            } else {
+                XCTAssertEqual(middle.count, leaves.indices.count, kind.rawValue)
+            }
+            XCTAssertFalse(middle.isEmpty, kind.rawValue)
+        }
+    }
+
+    func testLeafMasksKeepTheCrownAndDropTheHoles() throws {
+        for kind in TreeKind.allCases {
+            let leaves = try XCTUnwrap(try GLBAsset.loadParts(kind.resourceName).first { $0.cutout })
+            let mask = try XCTUnwrap(PineForest.leafMask(from: leaves.image))
+            XCTAssertEqual(mask.bitsPerPixel, 8, kind.rawValue)
+            let pixels = gray(mask)
+            XCTAssertTrue(pixels.contains { $0 < 16 }, "\(kind.rawValue) mask needs holes")
+            XCTAssertTrue(pixels.contains { $0 > 240 }, "\(kind.rawValue) mask needs the leaf")
+        }
+    }
+
+    func testTeeBoxesKeepTheStartAndFollowTheOutline() throws {
+        let near = box(.tee, -6, -8, 6, 10)
+        let far = box(.tee, -8, 270, 8, 290)
+        let hole = layout([near, far, box(.green, -15, 285, 15, 315)])
+        let boxes = TeeBoxShape.boxes(for: hole)
+        XCTAssertEqual(boxes.count, 1)
+        XCTAssertTrue(TeeBoxShape.belongs(
+            near.polygon.map { let point = HoleLayout.world($0); return CGPoint(x: point.x, y: point.y) },
+            tee: CGPoint(x: hole.tee.x, y: hole.tee.y),
+            pin: CGPoint(x: hole.pin.x, y: hole.pin.y)
+        ))
+        XCTAssertFalse(TeeBoxShape.belongs(
+            far.polygon.map { let point = HoleLayout.world($0); return CGPoint(x: point.x, y: point.y) },
+            tee: CGPoint(x: hole.tee.x, y: hole.tee.y),
+            pin: CGPoint(x: hole.pin.x, y: hole.pin.y)
+        ))
+
+        let bare = layout([box(.green, -15, 285, 15, 315)])
+        let fallback = TeeBoxShape.boxes(for: bare)
+        XCTAssertEqual(fallback.count, 1)
+        XCTAssertTrue(CourseGeometry.pointInPolygon(CGPoint(x: bare.tee.x, y: bare.tee.y), polygon: fallback[0]))
+        XCTAssertEqual(TeeBoxShape.standingOffset(at: bare.tee, boxes: fallback), TeeBoxShape.rise + TeeBoxShape.surfaceLift)
+
+        let polygon = near.polygon.map { yard -> CGPoint in
+            let point = HoleLayout.world(yard)
+            return CGPoint(x: point.x, y: point.y)
+        }
+        let model = try GLBAsset.load("tee_box")
+        let radii = TeeBoxShape.outlineRadii(positions: model.positions)
+        XCTAssertGreaterThan(radii.min() ?? 0, 6)
+        XCTAssertGreaterThan(radii.max() ?? 0, 10)
+        let center = CourseGeometry.centroid(of: polygon)
+        let tee = CGPoint(x: hole.tee.x, y: hole.tee.y)
+        let pin = CGPoint(x: hole.pin.x, y: hole.pin.y)
+        let turn = TeeBoxShape.turn(for: polygon, tee: tee, pin: pin)
+        let middle = TeeBoxShape.place(
+            SIMD3(Float(TeeBoxShape.center.x), 0, Float(TeeBoxShape.center.y)),
+            turn: turn, polygon: polygon, center: center, radii: radii
+        )
+        XCTAssertEqual(Double(middle.x), Double(center.x), accuracy: 0.05)
+        XCTAssertEqual(Double(middle.y), Double(center.y), accuracy: 0.05)
+
+        let edgeAngle = Double.pi / 2
+        let edgeRadius = TeeBoxShape.outlineRadius(angle: edgeAngle, radii: radii)
+        let edge = TeeBoxShape.place(
+            SIMD3(
+                Float(TeeBoxShape.center.x + cos(edgeAngle) * edgeRadius),
+                0,
+                Float(TeeBoxShape.center.y + sin(edgeAngle) * edgeRadius)
+            ),
+            turn: turn, polygon: polygon, center: center, radii: radii
+        )
+        XCTAssertEqual(
+            CourseGeometry.distance(CGPoint(x: Double(edge.x), y: Double(edge.y)), toPolygon: polygon),
+            0, accuracy: 0.45
+        )
+        let top = TeeBoxShape.height(modelY: TeeBoxShape.rise, ground: 0)
+        XCTAssertEqual(top, TeeBoxShape.rise + TeeBoxShape.surfaceLift, accuracy: 0.0001)
+        XCTAssertGreaterThan(top, 0.3)
+    }
+
+    func testGreenModelFollowsTheMappedOutlineAndRise() throws {
+        let polygon = box(.green, -15, 285, 15, 315).polygon.map { yard -> CGPoint in
+            let point = HoleLayout.world(yard)
+            return CGPoint(x: point.x, y: point.y)
+        }
+        let hole = layout([box(.green, -15, 285, 15, 315)])
+        let model = try GLBAsset.load("green")
+        let radii = GreenShape.outlineRadii(positions: model.positions)
+        XCTAssertGreaterThan(radii.min() ?? 0, 14)
+        XCTAssertLessThan(radii.max() ?? 0, 20)
+        let center = CourseGeometry.centroid(of: polygon)
+        let tee = CGPoint(x: hole.tee.x, y: hole.tee.y)
+        let pin = CGPoint(x: hole.pin.x, y: hole.pin.y)
+        let turn = GreenShape.turn(tee: tee, pin: pin)
+        let middle = GreenShape.place(
+            SIMD3(Float(GreenShape.center.x), 0.4, Float(GreenShape.center.y)),
+            turn: turn, polygon: polygon, center: center, radii: radii
+        )
+        XCTAssertEqual(Double(middle.x), Double(center.x), accuracy: 0.08)
+        XCTAssertEqual(Double(middle.y), Double(center.y), accuracy: 0.08)
+
+        let edgeAngle = Double.pi / 2
+        let edgeRadius = GreenShape.outlineRadius(angle: edgeAngle, radii: radii)
+        let edge = GreenShape.place(
+            SIMD3(
+                Float(GreenShape.center.x + cos(edgeAngle) * edgeRadius),
+                0,
+                Float(GreenShape.center.y + sin(edgeAngle) * edgeRadius)
+            ),
+            turn: turn, polygon: polygon, center: center, radii: radii
+        )
+        XCTAssertEqual(
+            CourseGeometry.distance(CGPoint(x: Double(edge.x), y: Double(edge.y)), toPolygon: polygon),
+            0, accuracy: 0.6
+        )
+        // The low front of the model faces the tee, which is +z from this green.
+        XCTAssertGreaterThan(Double(edge.y), Double(center.y))
+
+        let prepared = try XCTUnwrap(GreenModel.prepared(for: hole, terrain: BunkerTerrain(layout: hole)))
+        let pinHeight = try XCTUnwrap(prepared.surface.height(atX: Float(pin.x), z: Float(pin.y)))
+        XCTAssertGreaterThan(pinHeight, 0.15)
+        XCTAssertLessThan(pinHeight, 1.1)
+        XCTAssertNil(prepared.surface.height(atX: 0, z: 0))
+        let mask = try XCTUnwrap(GreenModel.puttingMask(from: model.images[0]))
+        XCTAssertEqual(mask.width, model.images[0].width)
+
+        let bounds = CGRect(x: -128, y: -352, width: 256, height: 416)
+        let paint = try GroundPainter.surfaces(layout: hole, bounds: bounds, course: hole.holeBounds)
+        let greens = GroundPainter.greenMask(layout: hole, bounds: bounds, width: paint.width, height: paint.height)
+        let onGreen = at(0, 300)
+        let px = Int((onGreen.x - bounds.minX) / bounds.width * Double(greens.width))
+        let py = Int((onGreen.y - bounds.minY) / bounds.height * Double(greens.height))
+        XCTAssertGreaterThan(greens.pixels[(py * greens.width + px) * 4], 200)
+        let teePixel = at(0, 0)
+        let tx = Int((teePixel.x - bounds.minX) / bounds.width * Double(greens.width))
+        let ty = Int((teePixel.y - bounds.minY) / bounds.height * Double(greens.height))
+        XCTAssertEqual(greens.pixels[(ty * greens.width + tx) * 4], 0)
+    }
+
+    func testBundledGrassTilesAndBunkerModelsLoad() throws {
+        for tile in ["fairway_tile_1", "rough_tile_1", "green_tile"] {
+            let model = try GLBAsset.load(tile)
+            XCTAssertGreaterThanOrEqual(model.images.count, 2, tile)
+            XCTAssertGreaterThan(model.images[0].width, 64, tile)
+        }
+        let bunker = try GLBAsset.load("bunker_1")
+        XCTAssertGreaterThanOrEqual(bunker.images.count, 2)
+        XCTAssertFalse(bunker.positions.isEmpty)
+        XCTAssertEqual(bunker.uvs.count, bunker.positions.count)
+        let tuft = try GLBAsset.load("rough_tuft_1")
+        XCTAssertFalse(tuft.images.isEmpty)
+        XCTAssertGreaterThan(tuft.positions.count, 100)
+        let tee = try GLBAsset.load("tee_box")
+        XCTAssertGreaterThanOrEqual(tee.images.count, 2)
+        XCTAssertGreaterThan(tee.positions.count, 1000)
+        XCTAssertEqual(tee.uvs.count, tee.positions.count)
+        XCTAssertEqual(tee.positions.map(\.y).max() ?? 0, TeeBoxShape.rise, accuracy: 0.01)
+        let green = try GLBAsset.load("green")
+        XCTAssertGreaterThanOrEqual(green.images.count, 2)
+        XCTAssertGreaterThan(green.positions.count, 1000)
+        XCTAssertEqual(green.uvs.count, green.positions.count)
+        XCTAssertGreaterThan(green.positions.map(\.y).max() ?? 0, 0.8)
+    }
+
+    func testBunkerGrassMaskKeepsSandAndReplacesTheCollar() throws {
+        let color = try GLBAsset.image("bunker_1", index: 0)
+        let mask = try XCTUnwrap(BunkerSurface.grassMask(from: color))
+        XCTAssertEqual(mask.width, color.width)
+        XCTAssertEqual(mask.height, color.height)
+        let source = rgba(color)
+        let marked = rgba(mask)
+        var grass = 0, sand = 0
+        for y in stride(from: 8, to: color.height, by: 32) {
+            for x in stride(from: 8, to: color.width, by: 32) {
+                let index = (y * color.width + x) * 4
+                let red = Int(source[index]), green = Int(source[index + 1])
+                if green > red + 20 {
+                    grass += 1
+                    XCTAssertGreaterThan(marked[index], 235, "Grass at \(x),\(y) stays in the collar mask")
+                } else if red > green + 10 {
+                    sand += 1
+                    XCTAssertLessThan(marked[index], 20, "Sand at \(x),\(y) stays sand")
+                }
+            }
+        }
+        XCTAssertGreaterThan(grass, 20)
+        XCTAssertGreaterThan(sand, 20)
+    }
+
+    private func gray(_ image: CGImage) -> [UInt8] {
+        let width = image.width, height = image.height
+        var pixels = [UInt8](repeating: 0, count: width * height)
+        pixels.withUnsafeMutableBytes { raw in
+            let context = CGContext(
+                data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(),
+                bitmapInfo: CGImageAlphaInfo.none.rawValue
+            )!
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        return pixels
+    }
+
+    private func rgba(_ image: CGImage) -> [UInt8] {
+        let width = image.width, height = image.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        pixels.withUnsafeMutableBytes { raw in
+            let context = CGContext(
+                data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )!
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        return pixels
     }
 }

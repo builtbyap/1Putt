@@ -86,9 +86,11 @@ struct PlayHomeView: View {
             }
             .navigationDestination(item: $selectedMode) { mode in
                 if mode == .range {
-                    TrackManRangeView()
+                    XotraxDrivingRangeView()
                 } else if mode == .courses {
                     CoursePickerView()
+                } else if mode == .targetRange {
+                    XotraxRangeView()
                 } else {
                     SessionDashboardView()
                 }

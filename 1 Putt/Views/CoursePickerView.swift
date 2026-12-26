@@ -414,7 +414,7 @@ struct CourseRoundView: View {
             Text(refreshError ?? "")
         }
         .fullScreenCover(item: $round) { start in
-            Round3DView(course: course, holes: start.holes)
+            XotraxRoundView(course: course, holes: start.holes)
         }
     }
 

@@ -119,6 +119,9 @@ final class LaunchMonitorLink: ObservableObject {
     /// Each newly hit shot, once. Shots replayed on connect and corrections to the shot
     /// that was just sent only update `shots`, so a round never counts them as strokes.
     let liveShots = PassthroughSubject<Shot, Never>()
+    /// Carry and total that arrive after the ball data for the shot just played.
+    /// The driving range uses these to match the flight. Courses keep the simulated distances.
+    let distanceUpdates = PassthroughSubject<(carry: Double, total: Double), Never>()
     private var lastAcceptedAt = Date.distantPast
 
     @Published var connected = false
@@ -274,6 +277,8 @@ final class LaunchMonitorLink: ObservableObject {
         shots.insert(shot, at: 0)
         if isLive && !isCorrection {
             liveShots.send(shot)
+        } else if isLive && isCorrection, let carry = shot.carry_yds, carry > 0 {
+            distanceUpdates.send((carry, shot.total_yds ?? 0))
         }
     }
 
@@ -300,6 +305,7 @@ final class LaunchMonitorLink: ObservableObject {
             "direction_deg": Double.random(in: -4...4)
         ]
         json["spin_rpm"] = club.spin
+        json["club_mph"] = (json["ball_mph"] as? Double ?? club.mph) / 1.45
         guard let shot = Shot(json: json, fallbackShot: (shots.map(\.shot).max() ?? 0) + 1) else { return }
         liveShots.send(shot)
     }
